@@ -43,7 +43,7 @@ const navigation = [
       { label: "Course Requests", icon: "CR" },
       { label: "Teachers", icon: "TC" },
       { label: "Teacher Course Assignments", icon: "TC" },
-      { label: "Teacher Availability", icon: "AT" },
+
       { label: "Academic Structure", icon: "CO" },
       { label: "Teacher Profile Approvals", icon: "PA" },
       { label: "Courses", icon: "CO" },
@@ -159,6 +159,8 @@ function App() {
 
   // Student data
   const [students, setStudents] = useState([]);
+  const [studentLoading, setStudentLoading] = useState(true);
+  const [studentError, setStudentError] = useState("");
   const [studentDepartments, setStudentDepartments] = useState([]);
   const [studentCourses, setStudentCourses] = useState([]);
   const [dashboardMetrics, setDashboardMetrics] = useState({ teachers: null, courses: null, attendance: null });
@@ -168,15 +170,11 @@ function App() {
   const studentPageSize = 10;
 
   // Student forms and modals
-  const [showModal, setShowModal] = useState(false);
   const [editingStudent, setEditingStudent] = useState(null);
+  const [studentSaveLoading, setStudentSaveLoading] = useState(false);
+  const [studentSaveError, setStudentSaveError] = useState("");
   const [studentToDelete, setStudentToDelete] = useState(null);
 
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    course: "",
-  });
 
   // Header dropdowns
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -194,29 +192,42 @@ function App() {
   /* -------------------- DATA LOADING -------------------- */
 
   useEffect(() => {
-    if (!user || user.role === "student") return;
+    if (!user || user.role !== "admin") return;
+
+    setStudentLoading(true);
+    setStudentError("");
 
     fetch(API_URL, { headers: authHeaders() })
-      .then((response) => {
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+
         if (response.status === 401) {
           logout();
-          throw new Error("Session expired");
+          throw new Error("Session expired. Please sign in again.");
         }
 
-        return response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Could not load student records.");
+        }
+
+        if (!Array.isArray(data)) {
+          throw new Error("The server returned an invalid student records response.");
+        }
+
+        return data;
       })
-      .then((data) => {
-        setStudents(Array.isArray(data) ? data : []);
-      })
+      .then((data) => setStudents(data))
       .catch((error) => {
         console.error("Failed to load students:", error);
-      });
+        setStudentError(error.message || "Could not load student records.");
+      })
+      .finally(() => setStudentLoading(false));
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   useEffect(() => {
-    if (!user || user.role === "student" || user.role === "teacher") return;
+    if (!user || user.role !== "admin") return;
 
     Promise.all([
       fetch(`${API_BASE}/departments`, { headers: authHeaders() }),
@@ -236,7 +247,7 @@ function App() {
   }, [user]);
 
   useEffect(() => {
-    if (!user || user.role === "student" || user.role === "teacher") return;
+    if (!user || user.role !== "admin") return;
 
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -316,6 +327,10 @@ function App() {
   }, [search, statusFilter]);
 
   const studentTotalPages = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
+
+  useEffect(() => {
+    setCurrentStudentPage((page) => Math.min(page, studentTotalPages));
+  }, [studentTotalPages]);
   const paginatedStudents = filteredStudents.slice(
     (currentStudentPage - 1) * studentPageSize,
     currentStudentPage * studentPageSize
@@ -330,57 +345,43 @@ function App() {
     year: "numeric",
   }).format(new Date());
 
-  /* -------------------- ADD STUDENT -------------------- */
-
-  async function addStudent(event) {
-    event.preventDefault();
-
-    try {
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: authHeaders({
-          "Content-Type": "application/json",
-        }),
-        body: JSON.stringify(form),
-      });
-
-      if (response.status === 401) {
-        logout();
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error("Failed to save student");
-      }
-
-      const newRecord = await response.json();
-
-      setStudents((current) => [newRecord, ...current]);
-      setForm({ name: "", email: "", course: "" });
-      setShowModal(false);
-      setActivePage("Students");
-    } catch (error) {
-      console.error(error);
-      alert("Could not save the student. Is the backend running?");
-    }
-  }
-
   /* -------------------- UPDATE STUDENT -------------------- */
 
   async function updateStudent(event) {
     event.preventDefault();
 
+    if (studentSaveLoading || !editingStudent) return;
+
+    const name = String(editingStudent.name || "").trim();
+    const email = String(editingStudent.email || "").trim();
+
+    if (!name) {
+      setStudentSaveError("Student name is required.");
+      return;
+    }
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setStudentSaveError("Enter a valid email address.");
+      return;
+    }
+
+    setStudentSaveLoading(true);
+    setStudentSaveError("");
+
     try {
-      const response = await fetch(
-        `${API_URL}/${editingStudent.id}`,
-        {
-          method: "PUT",
-          headers: authHeaders({
-            "Content-Type": "application/json",
-          }),
-          body: JSON.stringify(editingStudent),
-        }
-      );
+      const response = await fetch(`${API_URL}/${editingStudent.id}`, {
+        method: "PUT",
+        headers: authHeaders({
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify({
+          ...editingStudent,
+          name,
+          email,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
 
       if (response.status === 401) {
         logout();
@@ -388,11 +389,10 @@ function App() {
       }
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to update student");
+        throw new Error(data.error || "Failed to update student.");
       }
 
-      const updated = await response.json();
+      const updated = data.student || data;
 
       setStudents((current) =>
         current.map((student) =>
@@ -401,16 +401,24 @@ function App() {
       );
 
       setEditingStudent(null);
+      setStudentSaveError("");
     } catch (error) {
-      console.error(error);
-      alert(error.message || "Could not update the student.");
+      console.error("Student update failed:", error);
+      setStudentSaveError(error.message || "Could not update the student.");
+    } finally {
+      setStudentSaveLoading(false);
     }
   }
 
   /* -------------------- DELETE STUDENT -------------------- */
 
   async function deleteStudent(studentId) {
-    
+    const student = students.find((item) => item.id === studentId);
+    const studentName = student?.name || studentId;
+
+    if (!window.confirm(`Deactivate ${studentName}? Their student access will be suspended.`)) {
+      return;
+    }
 
     try {
       const response = await fetch(`${API_URL}/${studentId}`, {
@@ -418,13 +426,15 @@ function App() {
         headers: authHeaders(),
       });
 
+      const data = await response.json().catch(() => ({}));
+
       if (response.status === 401) {
         logout();
         return;
       }
 
       if (!response.ok) {
-        throw new Error("Failed to delete student");
+        throw new Error(data.error || "Failed to deactivate student.");
       }
 
       setStudents((current) =>
@@ -432,7 +442,7 @@ function App() {
       );
     } catch (error) {
       console.error(error);
-      alert("Could not delete the student.");
+      alert(error.message || "Could not deactivate the student.");
     }
   }
 
@@ -493,6 +503,19 @@ if (user.role === "student") {
 
 if (user.role === "teacher") {
   return <TeacherPortal user={user} onLogout={logout} />;
+}
+if (user.role !== "admin") {
+  return (
+    <div className="app">
+      <main className="main-content">
+        <section className="surface">
+          <h1>Access denied</h1>
+          <p>This account does not have permission to access the administration portal.</p>
+          <button className="button button-primary" onClick={logout}>Sign out</button>
+        </section>
+      </main>
+    </div>
+  );
 }
 
   /* =========================================================
@@ -850,7 +873,7 @@ if (user.role === "teacher") {
                   </div>
 
                   <div className="quick-links">
-                    
+
 
                     <button onClick={() => selectPage("Attendance")}>
                       <span>◷</span>
@@ -940,7 +963,16 @@ if (user.role === "teacher") {
                     <h2>All student records</h2>
                     <p>Search, filter, and update student information</p>
                   </div>
-                  <span className="directory-live-label"><i /> Live records</span>
+                  <div className="student-directory-actions">
+                    <span className="directory-live-label"><i /> Live records</span>
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      onClick={() => selectPage("Registration & IDs")}
+                    >
+                      Generate Registration ID
+                    </button>
+                  </div>
                 </div>
 
               <div className="student-filters">
@@ -964,22 +996,67 @@ if (user.role === "teacher") {
                 </select>
               </div>
 
-              <StudentTable
-                students={paginatedStudents}
-                onDelete={deleteStudent}
-                onEdit={setEditingStudent}
-              />
-
-              <div className="student-pagination">
-                <p className="table-count">
-                  Showing {filteredStudents.length ? (currentStudentPage - 1) * studentPageSize + 1 : 0}–{Math.min(currentStudentPage * studentPageSize, filteredStudents.length)} of {filteredStudents.length} matching records
-                </p>
-                <div className="student-pagination-actions">
-                  <button type="button" className="button button-outline" onClick={() => setCurrentStudentPage((page) => Math.max(1, page - 1))} disabled={currentStudentPage === 1}>Previous</button>
-                  <span>Page {currentStudentPage} of {studentTotalPages}</span>
-                  <button type="button" className="button button-outline" onClick={() => setCurrentStudentPage((page) => Math.min(studentTotalPages, page + 1))} disabled={currentStudentPage >= studentTotalPages}>Next</button>
+              {studentLoading ? (
+                <div className="surface student-management-empty" role="status">
+                  Loading student records...
                 </div>
-              </div>
+              ) : studentError ? (
+                <div className="surface student-management-empty" role="alert">
+                  <strong>Unable to load students</strong>
+                  <p>{studentError}</p>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => {
+                      setStudentError("");
+                      setStudentLoading(true);
+                      fetch(API_URL, { headers: authHeaders() })
+                        .then(async (response) => {
+                          const data = await response.json().catch(() => ({}));
+                          if (response.status === 401) {
+                            logout();
+                            throw new Error("Session expired. Please sign in again.");
+                          }
+                          if (!response.ok) throw new Error(data.error || "Could not load student records.");
+                          if (!Array.isArray(data)) throw new Error("Invalid student records response.");
+                          return data;
+                        })
+                        .then(setStudents)
+                        .catch((error) => setStudentError(error.message || "Could not load student records."))
+                        .finally(() => setStudentLoading(false));
+                    }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : students.length === 0 ? (
+                <div className="surface student-management-empty">
+                  No approved student records yet. Generate a Registration ID to begin the registration process.
+                </div>
+              ) : filteredStudents.length === 0 ? (
+                <div className="surface student-management-empty">
+                  No students match your current search or status filter.
+                </div>
+              ) : (
+                <StudentTable
+                  students={paginatedStudents}
+                  onDelete={deleteStudent}
+                  onEdit={setEditingStudent}
+                />
+              )}
+
+              {!studentLoading && !studentError && filteredStudents.length > 0 && (
+                <div className="student-pagination">
+                  <p className="table-count">
+                    Showing {(currentStudentPage - 1) * studentPageSize + 1}?{Math.min(currentStudentPage * studentPageSize, filteredStudents.length)} of {filteredStudents.length} matching records
+                  </p>
+                  <div className="student-pagination-actions">
+                    <button type="button" className="button button-outline" onClick={() => setCurrentStudentPage((page) => Math.max(1, page - 1))} disabled={currentStudentPage === 1}>Previous</button>
+                    <span>Page {currentStudentPage} of {studentTotalPages}</span>
+                    <button type="button" className="button button-outline" onClick={() => setCurrentStudentPage((page) => Math.min(studentTotalPages, page + 1))} disabled={currentStudentPage >= studentTotalPages}>Next</button>
+                  </div>
+                </div>
+              )}
               </section>
             </section>
 
@@ -1074,6 +1151,9 @@ if (user.role === "teacher") {
               <div>
                 <p className="eyebrow">STUDENT RECORDS</p>
                 <h2>Edit student</h2>
+                {studentSaveError && (
+                  <p className="form-error" role="alert">{studentSaveError}</p>
+                )}
                 <span>{editingStudent.id}</span>
               </div>
 
@@ -1213,8 +1293,9 @@ if (user.role === "teacher") {
                 <button
                   type="submit"
                   className="button button-primary"
-                >
-                  Save changes
+
+                  disabled={studentSaveLoading}>
+                  {studentSaveLoading ? "Saving..." : "Save changes"}
                 </button>
               </div>
             </form>
@@ -1222,93 +1303,7 @@ if (user.role === "teacher") {
         </div>
       )}
 
-      {/* =================================================
-         06. ADD STUDENT MODAL
-      ================================================= */}
 
-      {showModal && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setShowModal(false)}
-        >
-          <section
-            className="modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-heading">
-              <div>
-                <p className="eyebrow">STUDENT RECORDS</p>
-                <h2>Register a student</h2>
-                <span>Add the student's basic information.</span>
-              </div>
-
-              <button
-                className="modal-close"
-                onClick={() => setShowModal(false)}
-                aria-label="Close modal"
-              >
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={addStudent}>
-              <label>
-                Full name
-                <input
-                  required
-                  value={form.name}
-                  onChange={(event) =>
-                    setForm({ ...form, name: event.target.value })
-                  }
-                  placeholder="Enter student's full name"
-                />
-              </label>
-
-              <label>
-                Email address
-                <input
-                  required
-                  type="email"
-                  value={form.email}
-                  onChange={(event) =>
-                    setForm({ ...form, email: event.target.value })
-                  }
-                  placeholder="student@example.com"
-                />
-              </label>
-
-              <label>
-                Course
-                <input
-                  required
-                  value={form.course}
-                  onChange={(event) =>
-                    setForm({ ...form, course: event.target.value })
-                  }
-                  placeholder="Enter course name"
-                />
-              </label>
-
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="button button-outline"
-                  onClick={() => setShowModal(false)}
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  className="button button-primary"
-                >
-                  Save student
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
     </div>
   );
 }
@@ -1452,7 +1447,7 @@ function CourseManagementPage() {
     }
   }
 
- 
+
   async function deleteCourse(course) {
     setError("");
     setMessage("");
@@ -2874,7 +2869,7 @@ function StudentTable({ students, onDelete, onEdit }) {
                       className="button button-outline"
                       onClick={() => onDelete(student.id)}
                     >
-                      Delete
+                      Deactivate
                     </button>
                   </div>
                 </td>
@@ -3073,7 +3068,7 @@ function TeacherManagementPage() {
     setForm(emptyForm);
     setEditingId(null);
     setError("");
-    
+
   }
 
   function startEdit(teacher) {
@@ -3096,7 +3091,7 @@ function TeacherManagementPage() {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  
+
 async function saveTeacher(event) {
   event.preventDefault();
   setSaving(true);
@@ -3549,11 +3544,3 @@ function FirstLoginPasswordChange({
 ========================================================= */
 
 export default App;
-
-
-
-
-
-
-
-

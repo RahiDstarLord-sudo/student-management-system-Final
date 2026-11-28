@@ -238,6 +238,9 @@ async function submitRegistration(req, res) {
       const [courseRows] = await connection.query(
         `SELECT c.id, c.course_name, c.department_id, c.semester_id
          FROM courses c
+         INNER JOIN departments d
+           ON d.id = c.department_id
+          AND d.status = 'Active'
          INNER JOIN semesters s
            ON s.id = c.semester_id
           AND s.department_id = c.department_id
@@ -388,7 +391,44 @@ async function getRegistrationIds(req, res) {
   }
 }
 
-async function approveRegistration(req, res) {
+function validateStudentApprovalSelection({
+  departmentId,
+  courseId,
+  academicYearId,
+  semesterId,
+  departments,
+  courses,
+  academicYears,
+  semesters,
+}) {
+  if (
+    !departments.length ||
+    !courses.length ||
+    Number(courses[0].department_id) !== departmentId
+  ) {
+    return "Selected course must belong to the selected active department";
+  }
+
+  if (
+    !academicYears.length ||
+    !semesters.length ||
+    Number(semesters[0].department_id) !== departmentId
+  ) {
+    return "Selected academic year or semester is invalid for this department";
+  }
+
+  if (
+    !Number(courses[0].semester_id) ||
+    Number(courses[0].semester_id) !== semesterId
+  ) {
+    return "Selected course is not offered in the selected semester";
+  }
+
+  return null;
+}
+
+function createApproveRegistrationHandler({ dbClient = db, auditLogger = writeAuditLog } = {}) {
+  return async function approveRegistration(req, res) {
   const type = normalizeType(req.params.type);
   const id = String(req.params.id || "").trim().toUpperCase();
   if (!type || !id) return res.status(400).json({ error: "Valid registration type and ID are required" });
@@ -403,7 +443,7 @@ async function approveRegistration(req, res) {
   let connection;
 
   try {
-    connection = await db.promise().getConnection();
+    connection = await dbClient.promise().getConnection();
     await connection.beginTransaction();
 
     if (type === "student") {
@@ -416,14 +456,40 @@ async function approveRegistration(req, res) {
       if (!departmentId || !courseId || !academicYearId || !semesterId) { await connection.rollback(); return res.status(400).json({ error: "Select an active department, course, academic session and semester" }); }
       const [[departments], [courses], [users], [academicYears], [semesters]] = await Promise.all([
         connection.query("SELECT id, department_name FROM departments WHERE id = ? AND status = 'Active'", [departmentId]),
-        connection.query("SELECT id, course_name, department_id, semester_id FROM courses WHERE id = ?", [courseId]),
+        connection.query(
+          `SELECT c.id, c.course_name, c.department_id, c.semester_id
+           FROM courses c
+           INNER JOIN departments d
+             ON d.id = c.department_id
+            AND d.status = 'Active'
+           INNER JOIN semesters s
+             ON s.id = c.semester_id
+            AND s.department_id = c.department_id
+            AND s.status = 'Active'
+           WHERE c.id = ?
+           LIMIT 1
+           FOR UPDATE`,
+          [courseId]
+        ),
         connection.query("SELECT id, status FROM users WHERE student_id = ? AND LOWER(email) = LOWER(?) AND role = 'student' FOR UPDATE", [id, student.email]),
         connection.query("SELECT id FROM academic_years WHERE id = ? AND status = 'Active'", [academicYearId]),
         connection.query("SELECT id, department_id, semester_number FROM semesters WHERE id = ? AND status = 'Active'", [semesterId]),
       ]);
-      if (!departments.length || !courses.length || Number(courses[0].department_id) !== departmentId) { await connection.rollback(); return res.status(400).json({ error: "Selected course must belong to the selected active department" }); }
-      if (!academicYears.length || !semesters.length || Number(semesters[0].department_id) !== departmentId) { await connection.rollback(); return res.status(400).json({ error: "Selected academic year or semester is invalid for this department" }); }
-      if (!Number(courses[0].semester_id) || Number(courses[0].semester_id) !== semesterId) { await connection.rollback(); return res.status(400).json({ error: "Selected course is not offered in the selected semester" }); }
+      const selectionError = validateStudentApprovalSelection({
+        departmentId,
+        courseId,
+        academicYearId,
+        semesterId,
+        departments,
+        courses,
+        academicYears,
+        semesters,
+      });
+
+      if (selectionError) {
+        await connection.rollback();
+        return res.status(400).json({ error: selectionError });
+      }
       if (!users.length || users[0].status !== "suspended") { await connection.rollback(); return res.status(409).json({ error: "Student login account is missing, incorrectly linked or not suspended" }); }
       const yearNumber = Math.max(1, Math.min(4, Math.ceil(Number(semesters[0].semester_number) / 2)));
       const yearSuffix = yearNumber === 1 ? "st" : yearNumber === 2 ? "nd" : yearNumber === 3 ? "rd" : "th";
@@ -588,7 +654,7 @@ async function approveRegistration(req, res) {
     }
 
     await connection.commit();
-    writeAuditLog(req, { action: `${type.toUpperCase()}_REGISTRATION_APPROVED`, entityType: type, entityId: id, newValues: { registrationStatus: "approved" } });
+    auditLogger(req, { action: `${type.toUpperCase()}_REGISTRATION_APPROVED`, entityType: type, entityId: id, newValues: { registrationStatus: "approved" } });
     return res.json({ success: true, type, id, message: `${type === "student" ? "Student" : "Teacher"} registration approved. The registrant can now sign in using the password they created.` });
   } catch (err) {
     if (connection) await connection.rollback();
@@ -597,8 +663,11 @@ async function approveRegistration(req, res) {
   } finally {
     if (connection) connection.release();
   }
+  };
 }
 
+
+const approveRegistration = createApproveRegistrationHandler();
 async function rejectRegistration(req, res) {
   const type = normalizeType(req.params.type);
   const id = String(req.params.id || "").trim().toUpperCase();
@@ -691,6 +760,8 @@ module.exports = {
   getPendingRegistrations,
   getRegistrationIds,
   approveRegistration,
+  createApproveRegistrationHandler,
+  validateStudentApprovalSelection,
   rejectRegistration,
   revokeRegistrationId,
   getRegistrationOptions,

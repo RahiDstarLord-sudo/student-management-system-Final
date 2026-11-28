@@ -216,6 +216,20 @@ function login(req, res) {
             });
           }
 
+          // Only the three primary university roles may sign in.
+          if (!["admin", "teacher", "student"].includes(user.role)) {
+            writeLoginLog(req, {
+              userId: user.id,
+              email: normalizedIdentifier,
+              success: false,
+              failureReason: "Unsupported account role",
+            });
+
+            return res.status(403).json({
+              error: "This account role is not permitted to sign in.",
+            });
+          }
+
           const completeLogin = (teacher = null) => {
             const expiresAt = new Date(
               Date.now() + SESSION_HOURS * 60 * 60 * 1000

@@ -75,6 +75,38 @@ function createAcademicYear(req, res) {
   );
 }
 
+
+function checkAcademicYearDependencies(id, callback) {
+  const dependencies = [
+    ["batches", "academic_year_id"],
+    ["student_enrollments", "academic_year_id"],
+    ["course_selections", "academic_year_id"],
+    ["teacher_courses", "academic_year_id"],
+    ["examinations", "academic_year_id"],
+    ["timetable_versions", "academic_year_id"],
+    ["timetable_entries", "academic_year_id"],
+    ["academic_calendar_events", "academic_year_id"],
+  ];
+
+  function checkNext(index) {
+    if (index >= dependencies.length) return callback(null, false);
+
+    const [table, column] = dependencies[index];
+
+    db.query(
+      `SELECT id FROM ${table} WHERE ${column} = ? LIMIT 1`,
+      [id],
+      (err, rows) => {
+        if (err) return callback(err);
+        if (rows && rows.length) return callback(null, true);
+        checkNext(index + 1);
+      }
+    );
+  }
+
+  checkNext(0);
+}
+
 function updateAcademicYear(req, res) {
   const id = Number(req.params.id);
   const { year_name, yearName, start_date, startDate, end_date, endDate, status } = req.body || {};
@@ -116,47 +148,69 @@ function updateAcademicYear(req, res) {
         });
       }
 
-      db.query(
-        `UPDATE academic_years
-         SET year_name = ?, start_date = ?, end_date = ?, status = ?
-         WHERE id = ?`,
-        [nextYearName, nextStartDate, nextEndDate, nextStatus, id],
-        (updErr) => {
-          if (updErr) {
-            console.error("Failed to update academic year:", updErr);
-            if (updErr.code === "ER_DUP_ENTRY") {
-              return res.status(409).json({ error: "Academic year already exists" });
+      const saveUpdate = () => {
+        db.query(
+          `UPDATE academic_years
+           SET year_name = ?, start_date = ?, end_date = ?, status = ?
+           WHERE id = ?`,
+          [nextYearName, nextStartDate, nextEndDate, nextStatus, id],
+          (updErr) => {
+            if (updErr) {
+              console.error("Failed to update academic year:", updErr);
+              if (updErr.code === "ER_DUP_ENTRY") {
+                return res.status(409).json({ error: "Academic year already exists" });
+              }
+              return res.status(500).json({ error: "Could not update academic year" });
             }
-            return res.status(500).json({ error: "Could not update academic year" });
-          }
 
-          writeAuditLog(req, {
-            action: "ACADEMIC_YEAR_UPDATED",
-            entityType: "academic_year",
-            entityId: id,
-            oldValues: current,
-            newValues: {
+            writeAuditLog(req, {
+              action: "ACADEMIC_YEAR_UPDATED",
+              entityType: "academic_year",
+              entityId: id,
+              oldValues: current,
+              newValues: {
+                year_name: nextYearName,
+                start_date: nextStartDate,
+                end_date: nextEndDate,
+                status: nextStatus,
+              },
+            });
+
+            return res.json({
+              success: true,
+              id,
               year_name: nextYearName,
               start_date: nextStartDate,
               end_date: nextEndDate,
               status: nextStatus,
-            },
-          });
+            });
+          }
+        );
+      };
 
-          return res.json({
-            success: true,
-            id,
-            year_name: nextYearName,
-            start_date: nextStartDate,
-            end_date: nextEndDate,
-            status: nextStatus,
-          });
-        }
-      );
+      if (current.status !== "Inactive" && nextStatus === "Inactive") {
+        return checkAcademicYearDependencies(id, (dependencyErr, hasDependencies) => {
+          if (dependencyErr) {
+            console.error("Academic year dependency check failed:", dependencyErr);
+            return res.status(500).json({
+              error: "Could not verify academic year dependencies; no changes were made",
+            });
+          }
+
+          if (hasDependencies) {
+            return res.status(409).json({
+              error: "This academic year is referenced by existing academic records and cannot be deactivated. Preserve the year to protect historical data.",
+            });
+          }
+
+          return saveUpdate();
+        });
+      }
+
+      return saveUpdate();
     }
   );
 }
-
 module.exports = {
   getAcademicYears,
   createAcademicYear,

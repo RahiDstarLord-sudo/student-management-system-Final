@@ -640,7 +640,7 @@
 }
 
 /* =========================================================
-   GREENFIELD STUDENT PORTAL — PHASE 5 VISUAL REFINEMENT
+   GREENFIELD STUDENT PORTAL â€” PHASE 5 VISUAL REFINEMENT
    Presentation-only overrides; existing React/API workflows remain intact.
    ========================================================= */
 .sp {
@@ -808,4 +808,92 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sp *, .sp *::before, .sp *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+
+/* Student weekly timetable cards */
+.sp-weekly-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.sp-day-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e5ecee;
+  border-radius: 13px;
+  background: #fbfdfd;
+}
+.sp-day-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 11px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #e9eff0;
+}
+.sp-day-heading h4 {
+  margin: 0;
+  color: #1c4652;
+  font-size: 14px;
+  font-weight: 800;
+}
+.sp-day-heading span {
+  color: #19766f;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sp-day-empty {
+  margin: 0;
+  padding: 12px 4px;
+  color: #98a5ab;
+  font-size: 12px;
+}
+.sp-day-classes {
+  display: grid;
+  gap: 10px;
+}
+.sp-class-card {
+  display: flex;
+  gap: 13px;
+  padding: 12px;
+  border: 1px solid #e8eeee;
+  border-radius: 10px;
+  background: #fff;
+}
+.sp-class-time {
+  display: flex;
+  flex: 0 0 68px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding-right: 10px;
+  border-right: 2px solid #d8eeea;
+  color: #19766f;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.sp-class-details {
+  min-width: 0;
+}
+.sp-class-details > strong {
+  color: #1e4654;
+  font-size: 13px;
+}
+.sp-class-details > p {
+  margin: 3px 0 8px;
+  color: #667984;
+  font-size: 12px;
+}
+.sp-class-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  color: #87959c;
+  font-size: 10px;
+}
+@media (max-width: 720px) {
+  .sp-weekly-grid { grid-template-columns: 1fr; }
 }

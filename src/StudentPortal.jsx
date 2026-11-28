@@ -27,18 +27,18 @@ async function api(path, options = {}) {
 /* ---------- Static navigation and reference data ---------- */
 
 const TABS = [
-  { key: "Dashboard", icon: "▦" },
-  { key: "Course Selection", icon: "▤" },
-  { key: "Profile", icon: "♙" },
-  { key: "Attendance", icon: "◷" },
-  { key: "Results", icon: "▥" },
-  { key: "Timetable", icon: "▤" },
-  { key: "Exams", icon: "▣" },
-  { key: "Leave", icon: "✎" },
-  { key: "Library", icon: "❖" },
-  { key: "Fees", icon: "৳" },
-  { key: "Notices", label: "Messages & Notices", icon: "✉" },
-  { key: "Password", icon: "✱" },
+  { key: "Dashboard", icon: "â–¦" },
+  { key: "Course Selection", icon: "â–¤" },
+  { key: "Profile", icon: "â™™" },
+  { key: "Attendance", icon: "â—·" },
+  { key: "Results", icon: "â–¥" },
+  { key: "Timetable", icon: "â–¤" },
+  { key: "Exams", icon: "â–£" },
+  { key: "Leave", icon: "âœŽ" },
+  { key: "Library", icon: "â–" },
+  { key: "Fees", icon: "à§³" },
+  { key: "Notices", label: "Messages & Notices", icon: "âœ‰" },
+  { key: "Password", icon: "âœ±" },
 ];
 
 const PERIODS = ["09:00 - 10:00", "10:00 - 11:00", "11:15 - 12:15", "12:15 - 01:15"];
@@ -92,11 +92,11 @@ function daysFromToday(iso) {
 /* ---------- Helper functions ---------- */
 
 function taka(n) {
-  return "৳" + n.toLocaleString("en-US");
+  return "à§³" + n.toLocaleString("en-US");
 }
 
 function formatFeeDate(value) {
-  if (!value) return "—";
+  if (!value) return "â€”";
   const date = new Date(`${value}T00:00:00`);
   return Number.isNaN(date.getTime())
     ? value
@@ -161,6 +161,31 @@ function StudentPortal({ user, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("Dashboard");
+  const [timetable, setTimetable] = useState([]);
+  const [timetableLoading, setTimetableLoading] = useState(true);
+  const [timetableError, setTimetableError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    api("/api/student/timetable")
+      .then((data) => {
+        if (active) {
+          setTimetable(Array.isArray(data?.timetable) ? data.timetable : []);
+          setTimetableError("");
+        }
+      })
+      .catch((err) => {
+        if (active) setTimetableError(err.message || "Unable to load your timetable.");
+      })
+      .finally(() => {
+        if (active) setTimetableLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -275,12 +300,12 @@ function StudentPortal({ user, onLogout }) {
       </nav>
 
       <main className="sp-content">
-        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} />}
+        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} timetable={timetable} />}
         {tab === "Profile" && <ProfileTab student={student} courses={courses} />}
         {tab === "Course Selection" && <CourseSelectionTab />}
         {tab === "Attendance" && <AttendanceTab />}
         {tab === "Results" && <ResultsTab student={student} />}
-        {tab === "Timetable" && <TimetableTab />}
+        {tab === "Timetable" && <TimetableTab timetable={timetable} loading={timetableLoading} error={timetableError} />}
         {tab === "Exams" && <ExamsTab student={student} courses={courses} />}
         {tab === "Leave" && <LeaveTab />}
         {tab === "Library" && <LibraryTab />}
@@ -310,7 +335,11 @@ function CourseSelectionTab() {
         if (result.semesters?.length) {
           const first = result.semesters[0];
           setSemesterId(String(first.id));
-          setSelectedIds(first.selectedCourseIds || []);
+          setSelectedIds(
+            first.requestStatus === "Pending"
+              ? first.pendingCourseIds || []
+              : first.selectedCourseIds || []
+          );
         }
       })
       .catch((err) => setError(err.message))
@@ -321,16 +350,26 @@ function CourseSelectionTab() {
     (item) => String(item.id) === semesterId
   );
 
+  const isPending = semester?.requestStatus === "Pending";
+
   function changeSemester(value) {
     setSemesterId(value);
     const selected = data.semesters.find(
       (item) => String(item.id) === value
     );
-    setSelectedIds(selected?.selectedCourseIds || []);
+
+    setSelectedIds(
+      selected?.requestStatus === "Pending"
+        ? selected.pendingCourseIds || []
+        : selected?.selectedCourseIds || []
+    );
     setMessage("");
+    setError("");
   }
 
   function toggleCourse(courseId) {
+    if (isPending || saving) return;
+
     setSelectedIds((previous) =>
       previous.includes(Number(courseId))
         ? previous.filter((id) => id !== Number(courseId))
@@ -340,7 +379,7 @@ function CourseSelectionTab() {
   }
 
   async function saveSelection() {
-    if (!semesterId) return;
+    if (!semesterId || isPending || selectedIds.length === 0) return;
 
     setSaving(true);
     setError("");
@@ -355,17 +394,26 @@ function CourseSelectionTab() {
         }),
       });
 
-      setSelectedIds(result.selectedCourseIds || []);
+      const submittedCourseIds = result.pendingCourseIds || selectedIds;
+
+      setSelectedIds(submittedCourseIds);
       setData((previous) => ({
         ...previous,
         semesters: previous.semesters.map((item) =>
           String(item.id) === semesterId
-            ? { ...item, selectedCourseIds: result.selectedCourseIds || [] }
+            ? {
+                ...item,
+                requestStatus: result.status || "Pending",
+                requestId: result.requestId || null,
+                pendingCourseIds: submittedCourseIds,
+              }
             : item
         ),
       }));
 
-      setMessage("Course selection saved successfully.");
+      setMessage(
+        result.message || "Course selection submitted for admin approval."
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -406,6 +454,70 @@ function CourseSelectionTab() {
         </select>
       </div>
 
+      {semester?.requestStatus === "Pending" && (
+        <div
+          style={{
+            padding: "12px 16px",
+            marginBottom: "16px",
+            border: "1px solid #d6a84b",
+            borderRadius: "8px",
+            background: "#fff8e8",
+            color: "#76520b",
+          }}
+        >
+          <strong>Request Pending</strong>
+          <p style={{ margin: "6px 0 0" }}>
+            Your course selection has been submitted and is waiting for admin approval.
+            You cannot change this selection while it is under review.
+          </p>
+          {semester.requestId && (
+            <small>Request ID: {semester.requestId}</small>
+          )}
+        </div>
+      )}
+
+      {semester?.requestStatus === "Approved" && (
+        <div
+          style={{
+            padding: "12px 16px",
+            marginBottom: "16px",
+            border: "1px solid #79b88b",
+            borderRadius: "8px",
+            background: "#edf8f0",
+            color: "#216438",
+          }}
+        >
+          <strong>Course Selection Approved</strong>
+          <p style={{ margin: "6px 0 0" }}>
+            Your course selection has been approved by administration.
+          </p>
+          {semester.requestId && (
+            <small>Request ID: {semester.requestId}</small>
+          )}
+        </div>
+      )}
+
+      {semester?.requestStatus === "Rejected" && (
+        <div
+          style={{
+            padding: "12px 16px",
+            marginBottom: "16px",
+            border: "1px solid #d99a9a",
+            borderRadius: "8px",
+            background: "#fff0f0",
+            color: "#8a2929",
+          }}
+        >
+          <strong>Course Selection Rejected</strong>
+          <p style={{ margin: "6px 0 0" }}>
+            Your previous request was rejected. You can review your courses and submit a new request.
+          </p>
+          {semester.requestId && (
+            <small>Previous Request ID: {semester.requestId}</small>
+          )}
+        </div>
+      )}
+
       {semester?.courses?.length ? (
         <>
           <h3>Available Subjects</h3>
@@ -429,6 +541,7 @@ function CourseSelectionTab() {
                         type="checkbox"
                         checked={selectedIds.includes(Number(course.id))}
                         onChange={() => toggleCourse(course.id)}
+                        disabled={isPending || saving}
                       />
                     </td>
                     <td style={{ padding: "12px" }}>{course.course_code}</td>
@@ -443,13 +556,15 @@ function CourseSelectionTab() {
 
           <p>Selected subjects: {selectedIds.length}</p>
 
-          <button
-            className="button"
-            onClick={saveSelection}
-            disabled={saving}
-          >
-            {saving ? "Saving..." : "Save Course Selection"}
-          </button>
+          {!isPending && (
+            <button
+              className="button"
+              onClick={saveSelection}
+              disabled={saving || selectedIds.length === 0}
+            >
+              {saving ? "Submitting..." : "Submit Course Selection"}
+            </button>
+          )}
         </>
       ) : (
         <p>No courses available for this semester yet.</p>
@@ -461,11 +576,11 @@ function CourseSelectionTab() {
   );
 }
 
-
 /* ---------- Tabs ---------- */
 
-function DashboardTab({ student, goTo, courses }) {
-  const [attendancePct, setAttendancePct] = useState("—");
+function DashboardTab({ student, goTo, courses, timetable }) {
+  const dashboardTimetable = Array.isArray(timetable) ? timetable : [];
+  const [attendancePct, setAttendancePct] = useState("â€”");
   const [resultRows, setResultRows] = useState([]);
 
   useEffect(() => {
@@ -475,26 +590,28 @@ function DashboardTab({ student, goTo, courses }) {
       .then((records) => {
         const rows = Array.isArray(records) ? records : [];
         if (!rows.length) {
-          setAttendancePct("—");
+          setAttendancePct("â€”");
           return;
         }
         const attended = rows.filter((row) => row.status === "Present" || row.status === "Late").length;
         setAttendancePct(((attended / rows.length) * 100).toFixed(1));
       })
-      .catch(() => setAttendancePct("—"));
+      .catch(() => setAttendancePct("â€”"));
 
     api("/api/my/results")
       .then((data) => setResultRows(Array.isArray(data) ? data : []))
       .catch((err) => console.error("Failed to load dashboard results:", err));
   }, []);
 
-  const cgpa = resultRows.length ? calcGpa(resultRows).toFixed(2) : "—";
+  const cgpa = resultRows.length ? calcGpa(resultRows).toFixed(2) : "â€”";
   const latestSemester = [...new Set(resultRows.map((row) => row.semester))]
     .sort((a, b) => Number(String(b).match(/\d+/)?.[0] || 0) - Number(String(a).match(/\d+/)?.[0] || 0))[0];
   const latestRows = resultRows.filter((row) => row.semester === latestSemester);
 
-  const todayIndex = new Date().getDay();
-  const todayClasses = ROUTINE[todayIndex] || [];
+  const todayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
+  const todayClasses = (Array.isArray(dashboardTimetable) ? dashboardTimetable : [])
+    .filter((entry) => String(entry.day_of_week).toLowerCase() === todayName.toLowerCase())
+    .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
 
   return (
     <>
@@ -504,7 +621,7 @@ function DashboardTab({ student, goTo, courses }) {
       <div className="sp-stats">
         <div className="sp-stat">
           <span>Attendance</span>
-          <strong>{attendancePct === "—" ? "—" : `${attendancePct}%`}</strong>
+          <strong>{attendancePct === "â€”" ? "â€”" : `${attendancePct}%`}</strong>
         </div>
         <div className="sp-stat">
           <span>CGPA</span>
@@ -525,24 +642,34 @@ function DashboardTab({ student, goTo, courses }) {
           <div className="sp-card-head">
             <h3>Today's classes</h3>
             <button className="sp-link" onClick={() => goTo("Timetable")}>
-              Full routine →
+              Full routine â†’
             </button>
           </div>
 
           {todayClasses.length === 0 ? (
-            <p className="sp-muted">Your timetable has not been published yet.</p>
+            <p className="sp-muted">No classes scheduled for today.</p>
           ) : (
-            <ul className="sp-list">
-              {todayClasses.map((c, i) => (
-                <li key={i}>
-                  <div>
-                    <strong>{courseName(c.code, courses)}</strong>
-                    <span>{c.room}</span>
+            <div className="sp-day-classes">
+              {todayClasses.map((entry) => (
+                <article className="sp-class-card" key={entry.id}>
+                  <div className="sp-class-time">
+                    <span>{entry.start_time}</span>
+                    <span>{entry.end_time}</span>
                   </div>
-                  <small>{PERIODS[i]}</small>
-                </li>
+                  <div className="sp-class-details">
+                    <strong>{entry.course_code || "Course"}</strong>
+                    <p>{entry.course_name || "Course name unavailable"}</p>
+                    <div className="sp-class-meta">
+                      <span>Teacher: {entry.teacher_name || "Not assigned"}</span>
+                      <span>Room: {entry.room || "Not assigned"}</span>
+                      {(entry.section_code || entry.section_name) && (
+                        <span>Section: {[entry.section_code, entry.section_name].filter(Boolean).join(" · ")}</span>
+                      )}
+                    </div>
+                  </div>
+                </article>
               ))}
-            </ul>
+            </div>
           )}
         </section>
 
@@ -550,7 +677,7 @@ function DashboardTab({ student, goTo, courses }) {
           <div className="sp-card-head">
             <h3>Latest result</h3>
             <button className="sp-link" onClick={() => goTo("Results")}>
-              View all →
+              View all â†’
             </button>
           </div>
 
@@ -561,7 +688,7 @@ function DashboardTab({ student, goTo, courses }) {
                   <strong>{r.course_name}</strong>
                   <span>{r.course_code}</span>
                 </div>
-                <small>{r.marks} · {gradeOf(Number(r.marks)).grade}</small>
+                <small>{r.marks} Â· {gradeOf(Number(r.marks)).grade}</small>
               </li>
             )) : <li><div><strong>No results available</strong><span>Your results will appear here once published.</span></div></li>}
           </ul>
@@ -748,7 +875,7 @@ function AttendanceTab() {
         )}
       </section>
       <p className="sp-muted" style={{ marginTop: 14 }}>
-        Attendance percentage = (Present + Late) ÷ total marked days. Minimum 75% is recommended.
+        Attendance percentage = (Present + Late) Ã· total marked days. Minimum 75% is recommended.
       </p>
     </>
   );
@@ -925,7 +1052,7 @@ function ResultsTab({ student }) {
                   </div>
 
                   <small className="sp-muted">
-                    {report.courses} courses · {report.credits.toFixed(2)} credits
+                    {report.courses} courses Â· {report.credits.toFixed(2)} credits
                   </small>
                 </div>
               ))}
@@ -960,7 +1087,7 @@ function ResultsTab({ student }) {
                   className="button button-outline"
                   onClick={() => window.print()}
                 >
-                  ↓ Print transcript
+                  â†“ Print transcript
                 </button>
               </div>
             </div>
@@ -969,7 +1096,7 @@ function ResultsTab({ student }) {
               <h3>Greenfield University</h3>
               <p>Academic Transcript</p>
               <p>
-                Student: {student.name} · ID: {student.id}
+                Student: {student.name} Â· ID: {student.id}
               </p>
               <p>Semester: {selectedSemester}</p>
             </div>
@@ -1084,44 +1211,104 @@ function ResultsTab({ student }) {
 }
 
 
-function TimetableTab() {
-  const todayIndex = new Date().getDay();
+function TimetableTab({ timetable = [], loading = false, error = "" }) {
+  const entries = Array.isArray(timetable) ? timetable : [];
+
+  const weekDays = [
+    "Monday", "Tuesday", "Wednesday", "Thursday",
+    "Friday", "Saturday", "Sunday"
+  ];
+
+  const groupedEntries = weekDays.map((day) => ({
+    day,
+    classes: entries.filter(
+      (entry) => String(entry.day_of_week).toLowerCase() === day.toLowerCase()
+    )
+  }));
 
   return (
     <>
       <h2 className="sp-title">Class routine</h2>
-      <p className="sp-sub">Your weekly timetable. Today is highlighted.</p>
+      <p className="sp-sub">
+        Your published weekly timetable, based on your approved course selections.
+      </p>
 
       <section className="sp-card">
-        {!Object.values(ROUTINE).some((entries) => entries.length > 0) ? (
-          <div className="sp-empty-state">Your timetable has not been published yet.</div>
-        ) : <div className="table-scroll">
-          <table className="sp-table sp-routine">
-            <thead>
-              <tr>
-                <th>DAY</th>
-                {PERIODS.map((p) => (
-                  <th key={p}>{p}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {DAYS.map((day, dayIndex) => (
-                <tr key={day} className={todayIndex === dayIndex ? "sp-today" : ""}>
-                  <td>
-                    <strong>{day}</strong>
-                  </td>
-                  {(ROUTINE[dayIndex] || []).map((c, i) => (
-                    <td key={i}>
-                      <strong>{c.code}</strong>
-                      <div className="sp-muted">{c.room}</div>
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>}
+        <div className="sp-card-head">
+          <h3>Weekly schedule</h3>
+          <span className="sp-muted">
+            {entries.length} {entries.length === 1 ? "class" : "classes"}
+          </span>
+        </div>
+
+        {!loading && !error && entries.length === 0 && (
+          <div className="sp-empty-state" role="status">
+            <strong>Your timetable is not available yet.</strong>
+            <p>
+              Your approved course selection, active enrollment, published timetable
+              or section allocation may still be pending. Please contact your
+              administrator if you believe your timetable should be available.
+            </p>
+          </div>
+        )}
+        {loading ? (
+          <div className="sp-empty-state">Loading your timetable...</div>
+        ) : error ? (
+          <div className="sp-empty-state">
+            <p>{error}</p>
+            <button
+              className="sp-link"
+              onClick={() => window.location.reload()}
+            >
+              Reload portal
+            </button>
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="sp-empty-state">
+            Your published timetable is not available yet.
+            <p className="sp-muted">
+              Your routine will appear here when a timetable for your
+              approved courses is published and your section is assigned.
+            </p>
+          </div>
+        ) : (
+          <div className="sp-weekly-grid">
+            {groupedEntries.map(({ day, classes }) => (
+              <section className="sp-day-card" key={day}>
+                <div className="sp-day-heading">
+                  <h4>{day}</h4>
+                  <span>{classes.length} {classes.length === 1 ? "class" : "classes"}</span>
+                </div>
+
+                {classes.length === 0 ? (
+                  <p className="sp-day-empty">No classes scheduled</p>
+                ) : (
+                  <div className="sp-day-classes">
+                    {classes.map((entry) => (
+                      <article className="sp-class-card" key={entry.id}>
+                        <div className="sp-class-time">
+                          <span>{entry.start_time}</span>
+                          <span>{entry.end_time}</span>
+                        </div>
+                        <div className="sp-class-details">
+                          <strong>{entry.course_code || "Course"}</strong>
+                          <p>{entry.course_name || "Course name unavailable"}</p>
+                          <div className="sp-class-meta">
+                            <span>Teacher: {entry.teacher_name || "Not assigned"}</span>
+                            <span>Room: {entry.room || "Not assigned"}</span>
+                      {(entry.section_code || entry.section_name) && (
+                        <span>Section: {[entry.section_code, entry.section_name].filter(Boolean).join(" · ")}</span>
+                      )}
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+        )}
       </section>
     </>
   );
@@ -1140,10 +1327,10 @@ function ExamsTab({ student, courses }) {
       <>
         <div className="sp-noprint sp-actions" style={{ marginBottom: 14 }}>
           <button className="button button-outline" onClick={() => setShowCard(false)}>
-            ← Back to schedule
+            â† Back to schedule
           </button>
           <button className="button button-primary" onClick={() => window.print()}>
-            ↓ Print admit card
+            â†“ Print admit card
           </button>
         </div>
 
@@ -1152,7 +1339,7 @@ function ExamsTab({ student, courses }) {
             <div className="brand-mark">G</div>
             <div>
               <h3>Greenfield University</h3>
-              <span>Admit card · Semester 2 final examination</span>
+              <span>Admit card Â· Semester 2 final examination</span>
             </div>
           </div>
 
@@ -1456,7 +1643,7 @@ function LeaveTab() {
                       <strong>{l.type}</strong>
                       <span>
                         {fmtDate(l.from)}
-                        {l.to !== l.from && ` to ${fmtDate(l.to)}`} · {days} day
+                        {l.to !== l.from && ` to ${fmtDate(l.to)}`} Â· {days} day
                         {days === 1 ? "" : "s"}
                       </span>
                       <span>{l.reason}</span>
@@ -1519,16 +1706,16 @@ function LibraryTab() {
               const fine = bookFine(b);
 
               let note = `Due ${fmtDate(b.due)}`;
-              if (left < 0) note += ` · ${Math.abs(left)} days late · fine ${taka(fine)}`;
-              else if (left === 0) note += " · due today";
-              else note += ` · ${left} day${left === 1 ? "" : "s"} left`;
+              if (left < 0) note += ` Â· ${Math.abs(left)} days late Â· fine ${taka(fine)}`;
+              else if (left === 0) note += " Â· due today";
+              else note += ` Â· ${left} day${left === 1 ? "" : "s"} left`;
 
               return (
                 <li key={b.id}>
                   <div>
                     <strong>{b.title}</strong>
                     <span>
-                      {b.author} · issued {fmtDate(b.issued)}
+                      {b.author} Â· issued {fmtDate(b.issued)}
                     </span>
                     <span>{note}</span>
                   </div>
@@ -1618,11 +1805,11 @@ function FeesTab({ student }) {
         <div className="sp-card-head">
           <h3>Invoices</h3>
           <div className="sp-actions">
-            <button className="button button-outline" onClick={() => window.print()}>↓ Print statement</button>
+            <button className="button button-outline" onClick={() => window.print()}>â†“ Print statement</button>
             <button className="button button-outline" onClick={loadFees} disabled={loading}>Refresh</button>
           </div>
         </div>
-        <p className="sp-print-only">Fee statement · {student.name} · {student.id}</p>
+        <p className="sp-print-only">Fee statement Â· {student.name} Â· {student.id}</p>
         {error && <div className="sp-fee-alert sp-fee-error">{error}</div>}
         {loading ? <div className="sp-empty">Loading your fee statement...</div> :
           invoices.length === 0 ? <div className="sp-empty">No fee invoices have been issued to your account.</div> : (
@@ -1656,7 +1843,7 @@ function FeesTab({ student }) {
                 {invoices.flatMap((invoice) => (invoice.payments || []).map((payment) => (
                   <tr key={payment.id}>
                     <td>{formatFeeDate(payment.paid_at)}</td><td>{invoice.invoiceNo}</td>
-                    <td>{payment.payment_method}</td><td>{payment.reference_no || "—"}</td>
+                    <td>{payment.payment_method}</td><td>{payment.reference_no || "â€”"}</td>
                     <td>{taka(Number(payment.amount))}</td>
                   </tr>
                 )))}
@@ -1716,7 +1903,7 @@ function NoticesTab() {
           <button type="button" className="sp-link" onClick={loadAnnouncements} disabled={loading}>Refresh</button>
         </div>
         {announcementError && <p className="sp-alert sp-alert-error" role="alert">{announcementError}</p>}
-        {loading ? <p className="sp-muted">Loading your messages…</p> : announcements.length === 0 ? (
+        {loading ? <p className="sp-muted">Loading your messagesâ€¦</p> : announcements.length === 0 ? (
           <p className="sp-empty-state">There are no messages or notices for your account yet.</p>
         ) : (
           <ul className="sp-notices">
@@ -1726,7 +1913,7 @@ function NoticesTab() {
                   <span className={`sp-unread ${message.is_read ? "sp-unread-off" : ""}`} aria-hidden="true" />
                   <div className="sp-notice-text">
                     <strong>{message.subject}</strong>
-                    <span>{message.sender_email || "University administration"} · {message.created_at ? new Date(message.created_at).toLocaleDateString() : "Date unavailable"}</span>
+                    <span>{message.sender_email || "University administration"} Â· {message.created_at ? new Date(message.created_at).toLocaleDateString() : "Date unavailable"}</span>
                     <p className="sp-notice-body">{message.body}</p>
                   </div>
                 </button>

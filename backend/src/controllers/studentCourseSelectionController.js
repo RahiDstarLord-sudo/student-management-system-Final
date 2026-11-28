@@ -85,13 +85,29 @@ async function getCourseSelectionData(req, res) {
       [req.user.studentId, academicYear.id]
     );
 
-    const [pendingRequests] = await db.promise().query(
+    const [requestRows] = await db.promise().query(
       `SELECT id, semester_id, status, created_at
        FROM course_selection_requests
        WHERE student_id = ?
          AND academic_year_id = ?
-         AND status = 'Pending'`,
+       ORDER BY id DESC`,
       [req.user.studentId, academicYear.id]
+    );
+
+    const latestRequests = [];
+    const seenSemesterIds = new Set();
+
+    for (const request of requestRows) {
+      const semesterKey = Number(request.semester_id);
+
+      if (!seenSemesterIds.has(semesterKey)) {
+        seenSemesterIds.add(semesterKey);
+        latestRequests.push(request);
+      }
+    }
+
+    const pendingRequests = latestRequests.filter(
+      (request) => request.status === "Pending"
     );
 
     let pendingItems = [];
@@ -113,7 +129,7 @@ async function getCourseSelectionData(req, res) {
     return res.json({
       academicYear,
       semesters: semesters.map((semester) => {
-        const pendingRequest = pendingRequests.find(
+        const latestRequest = latestRequests.find(
           (request) =>
             Number(request.semester_id) === Number(semester.id)
         );
@@ -133,19 +149,19 @@ async function getCourseSelectionData(req, res) {
             )
             .map((row) => Number(row.course_id)),
 
-          requestStatus: pendingRequest
-            ? pendingRequest.status
+          requestStatus: latestRequest
+            ? latestRequest.status
             : null,
 
-          requestId: pendingRequest
-            ? pendingRequest.id
+          requestId: latestRequest
+            ? latestRequest.id
             : null,
 
-          pendingCourseIds: pendingRequest
+          pendingCourseIds: latestRequest?.status === "Pending"
             ? pendingItems
                 .filter(
                   (item) =>
-                    Number(item.request_id) === Number(pendingRequest.id)
+                    Number(item.request_id) === Number(latestRequest.id)
                 )
                 .map((item) => Number(item.course_id))
             : [],

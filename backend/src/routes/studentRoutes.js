@@ -1,4 +1,4 @@
-﻿const express = require("express");
+const express = require("express");
 const router = express.Router();
 
 const {
@@ -20,6 +20,7 @@ const {
 } = require("../controllers/registrationController");
 const { requireAuth, requireRole, requirePermission } = require("../middleware/authMiddleware");
 const { activationRateLimit } = require("../middleware/activationRateLimit");
+const { getAllocations, updateAllocation } = require("../controllers/studentSectionAllocationController");
 const { registrationRateLimit } = require("../middleware/registrationRateLimit");
 
 // Public, read-only catalog data used by registration autocomplete controls.
@@ -58,5 +59,6 @@ router.put("/students/:id", requireAuth, requireRole("admin"), requirePermission
 // DELETE is intentionally a safe deactivation operation; records are never physically removed.
 router.delete("/students/:id", requireAuth, requireRole("admin"), requirePermission("students.delete"), deleteStudent);
 
+router.get("/admin/student-section-allocations", requireAuth, requireRole("admin"), requirePermission("students.view"), getAllocations);
+router.put("/admin/student-section-allocations/:enrollmentId", requireAuth, requireRole("admin"), requirePermission("students.update"), updateAllocation);
 module.exports = router;
-

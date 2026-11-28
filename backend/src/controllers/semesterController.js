@@ -86,7 +86,134 @@ function createSemester(req, res) {
   );
 }
 
+
+function updateSemester(req, res) {
+  const id = Number(req.params.id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "Valid semester id is required" });
+  }
+
+  db.query(
+    "SELECT id, department_id, semester_number, semester_name, description, status FROM semesters WHERE id = ?",
+    [id],
+    (findErr, rows) => {
+      if (findErr) {
+        console.error("Failed to find semester:", findErr);
+        return res.status(500).json({ error: "Could not load semester" });
+      }
+
+      if (!rows.length) return res.status(404).json({ error: "Semester not found" });
+
+      const current = rows[0];
+      const body = req.body || {};
+      const deptId = body.department_id === undefined ? Number(current.department_id) : Number(body.department_id);
+      const semNum = body.semester_number === undefined ? Number(current.semester_number) : Number(body.semester_number);
+      const finalName = body.semester_name === undefined
+        ? current.semester_name
+        : (String(body.semester_name).trim() || `Semester ${semNum}`);
+      const normalizedDescription = body.description === undefined
+        ? current.description
+        : (String(body.description || "").trim() || null);
+      const normalizedStatus = body.status === undefined ? current.status : body.status;
+
+      if (!Number.isInteger(deptId) || deptId <= 0 ||
+          !Number.isInteger(semNum) || semNum < 1 || semNum > 8 ||
+          !finalName || !["Active", "Inactive"].includes(normalizedStatus)) {
+        return res.status(400).json({ error: "Valid department, semester number (1-8), name and status are required" });
+      }
+
+      const update = () => {
+        db.query(
+          `UPDATE semesters
+           SET department_id = ?, semester_number = ?, semester_name = ?, description = ?, status = ?
+           WHERE id = ?`,
+          [deptId, semNum, finalName, normalizedDescription, normalizedStatus, id],
+          (updateErr) => {
+            if (updateErr) {
+              console.error("Failed to update semester:", updateErr);
+              if (updateErr.code === "ER_DUP_ENTRY") {
+                return res.status(409).json({ error: "This department already has that semester number" });
+              }
+              if (updateErr.code === "ER_NO_REFERENCED_ROW_2") {
+                return res.status(400).json({ error: "Referenced department does not exist" });
+              }
+              return res.status(500).json({ error: "Could not update semester" });
+            }
+
+            writeAuditLog(req, {
+              action: "SEMESTER_UPDATED",
+              entityType: "semester",
+              entityId: id,
+              oldValues: current,
+              newValues: {
+                department_id: deptId,
+                semester_number: semNum,
+                semester_name: finalName,
+                description: normalizedDescription,
+                status: normalizedStatus,
+              },
+            });
+
+            return res.json({
+              success: true,
+              id,
+              department_id: deptId,
+              semester_number: semNum,
+              semester_name: finalName,
+              description: normalizedDescription,
+              status: normalizedStatus,
+            });
+          }
+        );
+      };
+
+      if (current.status !== "Inactive" && normalizedStatus === "Inactive") {
+        const dependencies = [
+          ["sections", "semester_id"],
+          ["student_enrollments", "semester_id"],
+          ["course_selections", "semester_id"],
+          ["teacher_courses", "semester_id"],
+          ["examinations", "semester_id"],
+          ["timetable_versions", "semester_id"],
+          ["timetable_entries", "semester_id"],
+        ];
+
+        let index = 0;
+        const checkNext = () => {
+          if (index >= dependencies.length) return update();
+
+          const [table, column] = dependencies[index++];
+          db.query(
+            `SELECT id FROM ${table} WHERE ${column} = ? LIMIT 1`,
+            [id],
+            (dependencyErr, found) => {
+              if (dependencyErr) {
+                console.error("Semester dependency check failed:", dependencyErr);
+                return res.status(500).json({ error: "Could not verify semester dependencies; no changes were made" });
+              }
+
+              if (found.length) {
+                return res.status(409).json({
+                  error: "This semester is referenced by existing academic records and cannot be deactivated. Preserve the semester to protect historical data.",
+                });
+              }
+
+              checkNext();
+            }
+          );
+        };
+
+        return checkNext();
+      }
+
+      return update();
+    }
+  );
+}
+
 module.exports = {
   getAllSemesters,
   createSemester,
+  updateSemester,
 };

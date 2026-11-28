@@ -194,6 +194,50 @@ function validateRelations(table, values, callback) {
   next();
 }
 
+
+const DEACTIVATION_DEPENDENCIES = {
+  faculties: [
+    { table: "departments", where: "faculty_id = ? AND status = 'Active'", message: "Active departments are still assigned to this faculty." },
+  ],
+  departments: [
+    { table: "programs", where: "department_id = ? AND status = 'Active'", message: "Active programs are still assigned to this department." },
+    { table: "semesters", where: "department_id = ? AND status = 'Active'", message: "Active semesters are still assigned to this department." },
+    { table: "timetable_versions", where: "department_id = ? AND status IN ('draft', 'published')", message: "Draft or published timetable versions still use this department." },
+  ],
+  programs: [
+    { table: "batches", where: "program_id = ? AND status = 'Active'", message: "Active batches are still assigned to this program." },
+  ],
+  batches: [
+    { table: "sections", where: "batch_id = ? AND status = 'Active'", message: "Active sections are still assigned to this batch." },
+  ],
+  sections: [
+    { table: "student_enrollments", where: "section_id = ? AND status IN ('active', 'Active', 'enrolled', 'Enrolled')", message: "Students are still actively enrolled in this section." },
+    { table: "teacher_courses", where: "section_id = ?", message: "Teacher course assignments still use this section." },
+    { table: "timetable_entries", where: "section_id = ?", message: "Timetable entries still use this section." },
+  ],
+  rooms: [
+    { table: "timetable_entries", where: "room_id = ?", message: "Timetable entries still use this room." },
+    { table: "timetable_change_requests", where: "requested_room_id = ? AND status = 'pending'", message: "A pending timetable change request still uses this room." },
+  ],
+};
+
+function checkDeactivationDependencies(table, id, callback) {
+  const checks = DEACTIVATION_DEPENDENCIES[table] || [];
+  let index = 0;
+
+  function next() {
+    if (index >= checks.length) return callback(null, null);
+    const check = checks[index++];
+    db.query(`SELECT id FROM ${check.table} WHERE ${check.where} LIMIT 1`, [id], (err, rows) => {
+      if (err) return callback(err);
+      if (rows.length) return callback(null, check.message);
+      next();
+    });
+  }
+
+  next();
+}
+
 function createResourceController(table) {
   const config = CONFIG[table];
 
@@ -265,6 +309,17 @@ function createResourceController(table) {
 
       const mergedValues = { ...currentRows[0], ...values };
 
+      if (mergedValues.status === "Inactive" && currentRows[0].status !== "Inactive") {
+        return checkDeactivationDependencies(table, id, (dependencyErr, dependencyMessage) => {
+          if (dependencyErr) return handleDbError(res, dependencyErr, "validate deactivation");
+          if (dependencyMessage) return res.status(409).json({ error: dependencyMessage });
+          continueUpdate();
+        });
+      }
+
+      continueUpdate();
+
+      function continueUpdate() {
       validateRelations(table, mergedValues, (validationError) => {
         if (validationError) {
           if (validationError.validationMessage) {
@@ -287,6 +342,7 @@ function createResourceController(table) {
       return res.json({ success: true, id, updated: values });
         });
       });
+      }
     });
   }
 
@@ -296,30 +352,34 @@ function createResourceController(table) {
       return res.status(400).json({ error: "Invalid record ID" });
     }
 
-    db.query(
-      `UPDATE ${table} SET status = 'Inactive' WHERE id = ?`,
-      [id],
-      (err, result) => {
-        if (err) return handleDbError(res, err, "deactivate");
-
-        if (!result.affectedRows) {
-          return db.query(`SELECT id FROM ${table} WHERE id = ?`, [id], (checkErr, rows) => {
-            if (checkErr) return handleDbError(res, checkErr, "deactivate");
-            if (!rows.length) return res.status(404).json({ error: "Record not found" });
-            return res.json({ success: true, id, status: "Inactive", alreadyInactive: true });
-          });
-        }
-
-        writeAuditLog(req, {
-          action: `${table.toUpperCase()}_DEACTIVATED`,
-          entityType: table,
-          entityId: id,
-          newValues: { status: "Inactive" },
-        });
-
-        return res.json({ success: true, id, status: "Inactive" });
+    db.query(`SELECT id, status FROM ${table} WHERE id = ?`, [id], (findErr, rows) => {
+      if (findErr) return handleDbError(res, findErr, "fetch before deactivate");
+      if (!rows.length) return res.status(404).json({ error: "Record not found" });
+      if (rows[0].status === "Inactive") {
+        return res.json({ success: true, id, status: "Inactive", alreadyInactive: true });
       }
-    );
+
+      checkDeactivationDependencies(table, id, (dependencyErr, dependencyMessage) => {
+        if (dependencyErr) return handleDbError(res, dependencyErr, "validate deactivation");
+        if (dependencyMessage) return res.status(409).json({ error: dependencyMessage });
+
+        db.query(`UPDATE ${table} SET status = 'Inactive' WHERE id = ?`, [id], (err, result) => {
+          if (err) return handleDbError(res, err, "deactivate");
+          if (!result.affectedRows) {
+            return res.status(409).json({ error: "The record status changed before deactivation. Refresh and try again." });
+          }
+
+          writeAuditLog(req, {
+            action: `${table.toUpperCase()}_DEACTIVATED`,
+            entityType: table,
+            entityId: id,
+            newValues: { status: "Inactive" },
+          });
+
+          return res.json({ success: true, id, status: "Inactive" });
+        });
+      });
+    });
   }
 
   return { list, create, update, deactivate };

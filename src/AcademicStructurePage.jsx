@@ -73,9 +73,51 @@ const RESOURCE_CONFIG = {
     ],
     columns: ["room_code", "room_name", "building", "room_type", "capacity", "status"],
   },
+  academicYears: {
+    title: "Academic Years",
+    fields: [
+      { name: "year_name", label: "Academic Year", required: true },
+      { name: "start_date", label: "Start Date", type: "date", required: true },
+      { name: "end_date", label: "End Date", type: "date", required: true },
+      { name: "status", label: "Status", type: "status" },
+    ],
+    columns: ["year_name", "start_date", "end_date", "status"],
+  },
+  semesters: {
+    title: "Semesters",
+    fields: [
+      { name: "department_id", label: "Department", type: "select", source: "departments", required: true },
+      { name: "semester_number", label: "Semester Number", type: "number", required: true },
+      { name: "semester_name", label: "Semester Name", required: true },
+      { name: "description", label: "Description", type: "textarea" },
+      { name: "status", label: "Status", type: "status" },
+    ],
+    columns: ["department_id", "semester_number", "semester_name", "description", "status"],
+  },
 };
 
-const RESOURCE_NAMES = Object.keys(RESOURCE_CONFIG);
+const STRUCTURE_RESOURCE_NAMES = ["departments", "faculties", "programs", "batches", "sections", "rooms"];
+const RESOURCE_NAMES = ["academicYears", "semesters", ...STRUCTURE_RESOURCE_NAMES];
+
+const RESOURCE_ENDPOINTS = {
+  academicYears: "/academic-years",
+  semesters: "/semesters",
+};
+
+const SINGULAR_TITLES = {
+  departments: "Department",
+  faculties: "Faculty",
+  programs: "Program",
+  batches: "Batch",
+  sections: "Section",
+  rooms: "Room",
+  academicYears: "Academic Year",
+  semesters: "Semester",
+};
+
+function resourceEndpoint(name) {
+  return RESOURCE_ENDPOINTS[name] || `/academic-structure/${name}`;
+}
 const EMPTY_LOOKUPS = {
   faculties: [],
   departments: [],
@@ -84,8 +126,166 @@ const EMPTY_LOOKUPS = {
 };
 
 function displayValue(value) {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") return "\u2014";
   return String(value);
+}
+
+
+function StudentSectionAllocationPanel() {
+  const [data, setData] = useState({ enrollments: [], sections: [] });
+  const [drafts, setDrafts] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function loadAllocations() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/admin/student-section-allocations`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Unable to load allocations.");
+      setData({
+        enrollments: Array.isArray(result.enrollments) ? result.enrollments : [],
+        sections: Array.isArray(result.sections) ? result.sections : []
+      });
+      const next = {};
+      (result.enrollments || []).forEach((row) => {
+        next[row.enrollment_id] = row.section_id == null ? "" : String(row.section_id);
+      });
+      setDrafts(next);
+    } catch (err) {
+      setError(err.message || "Unable to load allocations.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { loadAllocations(); }, []);
+
+  async function saveAllocation(row) {
+    setSavingId(row.enrollment_id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        `${API_BASE}/admin/student-section-allocations/${row.enrollment_id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token")}`
+          },
+          body: JSON.stringify({
+            section_id: drafts[row.enrollment_id] === "" ? null : Number(drafts[row.enrollment_id])
+          })
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Unable to save section.");
+      setMessage(`${row.student_name}: ${result.message}`);
+      await loadAllocations();
+    } catch (err) {
+      setError(err.message || "Unable to save section.");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  return (
+    <section className="surface" style={{ padding: 20, marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <h3 style={{ margin: 0, color: "#173f4b" }}>Student Section Allocation</h3>
+          <p style={{ margin: "6px 0 0", color: "#71828a", fontSize: 13 }}>
+            Assign active students to sections matching their department, year and semester.
+          </p>
+        </div>
+        <button className="module-button" type="button" onClick={loadAllocations} disabled={loading}>Refresh</button>
+      </div>
+
+      {error && <div className="module-alert module-alert-error" role="alert" style={{ marginTop: 14 }}>{error}</div>}
+      {message && <div className="module-alert module-alert-success" role="status" style={{ marginTop: 14 }}>{message}</div>}
+
+      {!loading && data.enrollments.some((row) => row.section_id == null) && (
+        <div role="alert" style={{ marginTop: 14, padding: "12px 14px", borderRadius: 9, background: "#fff7e9", border: "1px solid #f0d9ad", color: "#80551d", fontSize: 13 }}>
+          <strong>{data.enrollments.filter((row) => row.section_id == null).length} active enrollment(s) need section allocation.</strong>
+          {" "}Assign matching sections below so students can see their section-specific timetable.
+        </div>
+      )}
+      {loading ? (
+        <div className="academic-structure-empty">Loading active student enrollments...</div>
+      ) : data.enrollments.length === 0 ? (
+        <div className="academic-structure-empty">No active student enrollments found.</div>
+      ) : (
+        <div className="table-responsive" style={{ marginTop: 14 }}>
+          <table className="academic-structure-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Academic Year</th>
+                <th>Semester</th>
+                <th>Section</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.enrollments.map((row) => {
+                const options = data.sections.filter((section) =>
+                  Number(section.department_id) === Number(row.department_id) &&
+                  Number(section.academic_year_id) === Number(row.academic_year_id) &&
+                  Number(section.semester_id) === Number(row.semester_id)
+                );
+                return (
+                  <tr key={row.enrollment_id}>
+                    <td>
+                      <strong>{row.student_name || row.student_id}</strong>
+                      <div style={{ color: "#84939a", fontSize: 12 }}>{row.student_id} · {row.email || ""}</div>
+                    </td>
+                    <td>{row.year_name || row.academic_year_id}</td>
+                    <td>{row.semester_name || `Semester ${row.semester_id}`}</td>
+                    <td>
+                      <select
+                        value={drafts[row.enrollment_id] ?? ""}
+                        onChange={(event) => setDrafts((current) => ({
+                          ...current,
+                          [row.enrollment_id]: event.target.value
+                        }))}
+                        style={{ minWidth: 170, padding: "9px 10px", border: "1px solid #dce5e7", borderRadius: 8, background: "#fff" }}
+                      >
+                        <option value="">Not assigned</option>
+                        {options.map((section) => (
+                          <option key={section.id} value={section.id}>
+                            {section.section_code} · {section.section_name}
+                          </option>
+                        ))}
+                      </select>
+                      {options.length === 0 && (
+                        <div style={{ color: "#a36b37", fontSize: 11, marginTop: 4 }}>No matching active sections</div>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        className="module-button module-button-primary"
+                        type="button"
+                        disabled={savingId === row.enrollment_id || String(drafts[row.enrollment_id] ?? "") === String(row.section_id ?? "")}
+                        onClick={() => saveAllocation(row)}
+                      >
+                        {savingId === row.enrollment_id ? "Saving..." : "Save"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export default function AcademicStructurePage() {
@@ -96,6 +296,7 @@ export default function AcademicStructurePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadIssues, setLoadIssues] = useState({});
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
@@ -103,6 +304,7 @@ export default function AcademicStructurePage() {
 
   const config = RESOURCE_CONFIG[activeResource];
   const rows = records[activeResource] || [];
+  const activeResourceIssue = loadIssues[activeResource] || "";
 
   function headers(json = false) {
     return {
@@ -129,28 +331,81 @@ export default function AcademicStructurePage() {
   async function loadData() {
     setLoading(true);
     setError("");
-    try {
-      const results = await Promise.all([
-        ...RESOURCE_NAMES.map((name) => request(`/academic-structure/${name}`)),
-        request("/departments"),
-        request("/academic-years"),
-        request("/semesters"),
-      ]);
 
+    const names = [
+      ...STRUCTURE_RESOURCE_NAMES,
+      "departmentsLookup",
+      "academicYears",
+      "semesters",
+    ];
+
+    const paths = [
+      ...STRUCTURE_RESOURCE_NAMES.map(resourceEndpoint),
+      "/departments",
+      "/academic-years",
+      "/semesters",
+    ];
+
+    try {
+      const results = await Promise.allSettled(paths.map((path) => request(path)));
       const nextRecords = {};
-      RESOURCE_NAMES.forEach((name, index) => {
-        nextRecords[name] = Array.isArray(results[index]) ? results[index] : [];
+
+      STRUCTURE_RESOURCE_NAMES.forEach((name, index) => {
+        const result = results[index];
+        nextRecords[name] = result.status === "fulfilled" && Array.isArray(result.value)
+          ? result.value
+          : [];
       });
+
+      const departmentResult = results[6];
+      const yearResult = results[7];
+      const semesterResult = results[8];
+
+      nextRecords.academicYears = yearResult.status === "fulfilled" && Array.isArray(yearResult.value)
+        ? yearResult.value
+        : [];
+      nextRecords.semesters = semesterResult.status === "fulfilled" && Array.isArray(semesterResult.value)
+        ? semesterResult.value
+        : [];
 
       setRecords(nextRecords);
       setLookups({
         faculties: nextRecords.faculties || [],
-        departments: Array.isArray(results[6]) ? results[6] : [],
-        academicYears: Array.isArray(results[7]) ? results[7] : [],
-        semesters: Array.isArray(results[8]) ? results[8] : [],
+        departments: departmentResult.status === "fulfilled" && Array.isArray(departmentResult.value)
+          ? departmentResult.value
+          : nextRecords.departments || [],
+        academicYears: nextRecords.academicYears,
+        semesters: nextRecords.semesters,
       });
-    } catch (err) {
-      setError(err.message);
+
+      const resourceIssues = {};
+
+      STRUCTURE_RESOURCE_NAMES.forEach((name, index) => {
+        const result = results[index];
+        if (result.status === "rejected") {
+          resourceIssues[name] = result.reason?.message ||
+            "This academic structure resource could not be loaded.";
+        }
+      });
+
+      if (departmentResult.status === "rejected") {
+        resourceIssues.departments =
+          "Department lookup is unavailable. Some related selections may be incomplete.";
+      }
+
+      if (yearResult.status === "rejected") {
+        resourceIssues.academicYears =
+          yearResult.reason?.message ||
+          "Academic Years could not be loaded. Check the academic_years.manage permission.";
+      }
+
+      if (semesterResult.status === "rejected") {
+        resourceIssues.semesters =
+          semesterResult.reason?.message ||
+          "Semesters could not be loaded.";
+      }
+
+      setLoadIssues(resourceIssues);
     } finally {
       setLoading(false);
     }
@@ -196,7 +451,7 @@ export default function AcademicStructurePage() {
     if (source === "programs") {
       return (records.programs || []).map((item) => ({
         value: item.id,
-        label: `${item.program_code} — ${item.program_name}`,
+        label: `${item.program_code} | ${item.program_name}`,
       }));
     }
     if (source === "batches") {
@@ -242,7 +497,11 @@ export default function AcademicStructurePage() {
     const initial = {};
     config.fields.forEach((field) => {
       const value = record[field.name];
-      initial[field.name] = field.type === "checkbox" ? Boolean(value) : value ?? "";
+      initial[field.name] = field.type === "checkbox"
+        ? Boolean(value)
+        : field.type === "date" && value
+          ? String(value).slice(0, 10)
+          : value ?? "";
     });
     setEditing(record);
     setForm(initial);
@@ -270,7 +529,7 @@ export default function AcademicStructurePage() {
         else payload[field.name] = typeof value === "string" ? value.trim() : value;
       });
 
-      const path = `/academic-structure/${activeResource}${editing ? `/${editing.id}` : ""}`;
+      const path = `${resourceEndpoint(activeResource)}${editing ? `/${editing.id}` : ""}`;
       await request(path, {
         method: editing ? "PUT" : "POST",
         body: JSON.stringify(payload),
@@ -287,14 +546,25 @@ export default function AcademicStructurePage() {
   }
 
   async function deactivateRecord(record) {
-    if (!window.confirm(`Deactivate ${record.faculty_name || record.department_name || record.program_name || record.batch_code || record.section_name || record.room_code || `record #${record.id}`}?`)) return;
+    if (!window.confirm(`Deactivate ${record.year_name || record.semester_name || record.faculty_name || record.department_name || record.program_name || record.batch_code || record.section_name || record.room_code || `record #${record.id}`}?`)) return;
 
     setError("");
     setMessage("");
     try {
-      await request(`/academic-structure/${activeResource}/${record.id}/deactivate`, {
-        method: "PATCH",
-      });
+      if (activeResource === "academicYears" || activeResource === "semesters") {
+        const payload = Object.fromEntries(
+          config.fields.map((field) => [field.name, record[field.name] ?? null])
+        );
+        payload.status = "Inactive";
+        await request(`${resourceEndpoint(activeResource)}/${record.id}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await request(`/academic-structure/${activeResource}/${record.id}/deactivate`, {
+          method: "PATCH",
+        });
+      }
       setMessage("Record deactivated. Historical data has been preserved.");
       await loadData();
     } catch (err) {
@@ -361,8 +631,9 @@ export default function AcademicStructurePage() {
         <span>{field.label}{field.required ? " *" : ""}</span>
         <input
           {...common}
-          type={field.type === "number" ? "number" : "text"}
+          type={["number", "date"].includes(field.type) ? field.type : "text"}
           min={field.type === "number" ? 1 : undefined}
+          max={field.name === "semester_number" ? 8 : undefined}
           step={field.type === "number" ? 1 : undefined}
         />
       </label>
@@ -375,10 +646,10 @@ export default function AcademicStructurePage() {
         <div>
           <span className="module-eyebrow">UNIVERSITY CONFIGURATION</span>
           <h2>Academic Structure Management</h2>
-          <p>Manage faculties, departments, programs, batches, sections and physical learning spaces.</p>
+          <p>Manage academic years, semesters, faculties, departments, programs, batches, sections and physical learning spaces.</p>
         </div>
         <button className="module-button module-button-primary" type="button" onClick={openCreate}>
-          + Add {config.title.slice(0, -1)}
+          + Add {SINGULAR_TITLES[activeResource]}
         </button>
       </div>
 
@@ -402,6 +673,8 @@ export default function AcademicStructurePage() {
         ))}
       </div>
 
+      {activeResource === "sections" && <StudentSectionAllocationPanel />}
+
       <div className="academic-structure-toolbar">
         <input
           type="search"
@@ -416,12 +689,13 @@ export default function AcademicStructurePage() {
       </div>
 
       {error && <div className="module-alert module-alert-error" role="alert">{error}</div>}
+      {activeResourceIssue && <div className="module-alert module-alert-error" role="alert">{activeResourceIssue}</div>}
       {message && <div className="module-alert module-alert-success" role="status">{message}</div>}
 
       {showForm && (
         <form className="academic-structure-form" onSubmit={saveRecord}>
           <div className="academic-structure-form-heading">
-            <h3>{editing ? `Edit ${config.title.slice(0, -1)}` : `Create ${config.title.slice(0, -1)}`}</h3>
+            <h3>{editing ? `Edit ${SINGULAR_TITLES[activeResource]}` : `Create ${SINGULAR_TITLES[activeResource]}`}</h3>
             <button type="button" className="module-button" onClick={() => setShowForm(false)}>Close</button>
           </div>
           <div className="academic-structure-fields">
@@ -440,7 +714,7 @@ export default function AcademicStructurePage() {
         {loading ? (
           <div className="academic-structure-empty">Loading academic structure...</div>
         ) : filteredRows.length === 0 ? (
-          <div className="academic-structure-empty">No {config.title.toLowerCase()} found.</div>
+          <div className="academic-structure-empty">{activeResourceIssue ? "Unable to display records because this resource could not be loaded." : `No ${config.title.toLowerCase()} found.`}</div>
         ) : (
           <div className="table-responsive">
             <table className="academic-structure-table">

@@ -5,6 +5,7 @@ const router = express.Router();
 const {
   getAllSemesters,
   createSemester,
+  updateSemester,
 } = require("../controllers/semesterController");
 
 const {
@@ -21,6 +22,14 @@ router.post(
   requireAuth,
   requirePermission("semesters.manage"),
   createSemester
+);
+
+
+router.put(
+  "/semesters/:id",
+  requireAuth,
+  requirePermission("semesters.manage"),
+  updateSemester
 );
 
 module.exports = router;

@@ -1,4 +1,4 @@
-﻿const fs = require("fs");
+const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const mysql = require("mysql2/promise");
@@ -181,12 +181,73 @@ async function main() {
       `SELECT migration_name,checksum,execution_type,applied_at
        FROM schema_migrations ORDER BY migration_name`
     );
-    const history = new Map(historyRows.map((row) => [row.migration_name, row]));
     const known = new Set(files);
-    const orphans = [...history.keys()].filter((name) => !known.has(name));
+    const history = new Map();
+    const legacyAliases = [];
 
-    if (orphans.length) {
-      throw new Error(`Unknown migration history record(s): ${orphans.join(", ")}`);
+    for (const row of historyRows) {
+      let canonicalName = row.migration_name;
+
+      if (!known.has(canonicalName)) {
+        if (row.execution_type !== "baseline") {
+          throw new Error(`Unknown non-baseline migration history record: ${row.migration_name}`);
+        }
+
+        const matches = files.filter((name) => {
+          const filePath = path.join(MIGRATIONS_DIR, name);
+          const bytes = fs.readFileSync(filePath);
+          const rawChecksum = getChecksum(filePath);
+          const normalizedChecksum = crypto.createHash("sha256")
+            .update(bytes.toString("utf8").replace(/\r\n/g, "\n"))
+            .digest("hex");
+
+          return row.checksum === rawChecksum ||
+            row.checksum === normalizedChecksum;
+        });
+
+        if (matches.length !== 1) {
+          throw new Error(
+            `Cannot safely resolve legacy baseline ${row.migration_name}: checksum matched ${matches.length} current migration files.`
+          );
+        }
+
+        canonicalName = matches[0];
+
+        const canonicalPath = path.join(MIGRATIONS_DIR, canonicalName);
+        const canonicalBytes = fs.readFileSync(canonicalPath);
+        const canonicalRawChecksum = getChecksum(canonicalPath);
+        const canonicalNormalizedChecksum = crypto.createHash("sha256")
+          .update(canonicalBytes.toString("utf8").replace(/\r\n/g, "\n"))
+          .digest("hex");
+
+        if (
+          row.checksum !== canonicalRawChecksum &&
+          row.checksum !== canonicalNormalizedChecksum
+        ) {
+          throw new Error(`Checksum verification failed for legacy migration ${row.migration_name}.`);
+        }
+
+        legacyAliases.push(
+          `${row.migration_name} -> ${canonicalName}` +
+          (row.checksum === canonicalRawChecksum ? " [RAW]" : " [LINE-ENDINGS NORMALIZED]")
+        );
+
+        row.checksum = canonicalRawChecksum;
+      }
+
+      if (history.has(canonicalName)) {
+        throw new Error(`Duplicate migration history mapping detected for ${canonicalName}.`);
+      }
+
+      history.set(canonicalName, {
+        ...row,
+        migration_name: canonicalName,
+      });
+    }
+
+    if (legacyAliases.length) {
+      console.log("\nVerified legacy baseline filename aliases:");
+      legacyAliases.forEach((alias) => console.log(`CHECKSUM MATCH | ${alias}`));
     }
 
     console.log("\n========== MIGRATION STATUS ==========");

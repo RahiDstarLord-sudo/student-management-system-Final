@@ -822,4 +822,5 @@ module.exports = {
   createTimetable,
   updateTimetable,
   deleteTimetable,
+  validateRoomAndSection,
 };
