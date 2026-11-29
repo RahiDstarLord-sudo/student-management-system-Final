@@ -209,4 +209,158 @@ async function getAdminDashboard(req, res) {
   }
 }
 
-module.exports = { currentAcademicYear, attendanceBetween, getAdminDashboard };
+/* BLOCK-AJ-TEACHER-DASHBOARD */
+
+async function getTeacherDashboard(req, res) {
+  const teacherId = req.teacher.id;
+  const userId = req.user.id;
+  const q = db.promise();
+
+  try {
+    const [assignmentRows] = await q.query(
+      `SELECT c.id, tc.id AS assignmentId, c.course_code, c.course_name, c.credits,
+              tc.academic_year_id, tc.semester_id, tc.section,
+              tc.section_id AS sectionId, sec.section_code AS sectionCode
+       FROM teacher_courses tc
+       INNER JOIN courses c ON c.id = tc.course_id
+       LEFT JOIN sections sec ON sec.id = tc.section_id
+       WHERE tc.teacher_id = ? AND LOWER(tc.status) = 'active'
+       ORDER BY c.course_code ASC, tc.id ASC`,
+      [teacherId]
+    );
+
+    const [todayRows] = await q.query(
+      `SELECT tt.id, tc.id AS assignmentId, c.id AS courseId,
+              c.course_code AS courseCode, c.course_name AS courseName,
+              COALESCE(sec.section_code, NULLIF(TRIM(tc.section), '')) AS sectionCode,
+              TIME_FORMAT(tt.start_time, '%H:%i') AS startTime,
+              TIME_FORMAT(tt.end_time, '%H:%i') AS endTime,
+              tt.room, tt.semester, tt.academic_year AS academicYear,
+              tt.session_type AS sessionType,
+              ses.id AS attendanceSessionId, ses.status AS attendanceStatus
+       FROM timetable_entries tt
+       INNER JOIN teacher_courses tc
+         ON tc.teacher_id = ?
+        AND LOWER(tc.status) = 'active'
+        AND (
+          tt.teacher_course_id = tc.id
+          OR (
+            tt.teacher_course_id IS NULL
+            AND tt.teacher_id = tc.teacher_id
+            AND tt.course_id = tc.course_id
+            AND (tc.section_id IS NULL OR tt.section_id IS NULL OR tt.section_id = tc.section_id)
+          )
+        )
+       INNER JOIN courses c ON c.id = tc.course_id
+       LEFT JOIN sections sec ON sec.id = COALESCE(tt.section_id, tc.section_id)
+       LEFT JOIN timetable_versions tv ON tv.id = tt.version_id
+       LEFT JOIN attendance_sessions ses
+         ON ses.id = (
+           SELECT MAX(ses2.id)
+           FROM attendance_sessions ses2
+           WHERE ses2.teacher_course_id = tc.id
+             AND ses2.attendance_date = CURDATE()
+         )
+       WHERE tt.day_of_week = DAYNAME(CURDATE())
+         AND (tt.version_id IS NULL OR tv.status = 'published')
+         AND (tt.effective_from IS NULL OR tt.effective_from <= CURDATE())
+         AND (tt.effective_until IS NULL OR tt.effective_until >= CURDATE())
+       ORDER BY tt.start_time ASC, c.course_code ASC`,
+      [teacherId]
+    );
+
+    const [examRows] = await q.query(
+      `SELECT ec.id AS examCourseId, e.id AS examinationId, e.name AS examName,
+              e.exam_type AS examType, e.status AS examStatus,
+              DATE_FORMAT(e.start_date, '%Y-%m-%d') AS startDate,
+              DATE_FORMAT(e.end_date, '%Y-%m-%d') AS endDate,
+              c.course_code AS courseCode, c.course_name AS courseName,
+              COALESCE(ra.status, 'Draft') AS resultStatus,
+              ra.review_note AS resultNote
+       FROM exam_courses ec
+       INNER JOIN examinations e ON e.id = ec.examination_id
+       INNER JOIN courses c ON c.id = ec.course_id
+       LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+       LEFT JOIN exam_result_approvals ra ON ra.exam_course_id = ec.id
+       WHERE e.status <> 'Cancelled'
+         AND COALESCE(p.is_published, 0) = 0
+         AND COALESCE(ra.status, 'Draft') IN ('Draft', 'Returned', 'Submitted')
+         AND EXISTS (
+           SELECT 1
+           FROM teacher_courses tc
+           WHERE tc.teacher_id = ?
+             AND tc.course_id = ec.course_id
+             AND LOWER(tc.status) = 'active'
+             AND (tc.academic_year_id IS NULL OR e.academic_year_id IS NULL OR tc.academic_year_id = e.academic_year_id)
+             AND (tc.semester_id IS NULL OR e.semester_id IS NULL OR tc.semester_id = e.semester_id)
+         )
+       ORDER BY e.start_date ASC, c.course_code ASC`,
+      [teacherId]
+    );
+
+    const [notificationRows] = await q.query(
+      `SELECT id, title, message, notification_type AS type, is_read,
+              DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS createdAt
+       FROM notifications
+       WHERE user_id = ?
+       ORDER BY id DESC
+       LIMIT 5`,
+      [userId]
+    );
+
+    const [unreadRows] = await q.query(
+      "SELECT COUNT(*) AS unread FROM notifications WHERE user_id = ? AND is_read = 0",
+      [userId]
+    );
+
+    const courses = assignmentRows.map((row) => ({
+      ...row,
+      credits: row.credits == null ? null : Number(row.credits),
+    }));
+    const todayClasses = todayRows.map((row) => ({
+      ...row,
+      attendanceSessionId: row.attendanceSessionId || null,
+      attendanceStatus: row.attendanceStatus || null,
+      attendancePending: row.attendanceStatus !== "Completed",
+    }));
+    const pendingAttendance = new Map();
+    for (const item of todayClasses) {
+      if (item.attendancePending && !pendingAttendance.has(item.assignmentId)) {
+        pendingAttendance.set(item.assignmentId, item);
+      }
+    }
+    const sections = new Set(
+      courses
+        .map((item) => item.sectionId
+          ? `id:${item.sectionId}`
+          : String(item.section || "").trim()
+            ? `legacy:${String(item.section).trim()}`
+            : null)
+        .filter(Boolean)
+    );
+
+    res.json({
+      summary: {
+        assignedCourses: new Set(courses.map((item) => item.id)).size,
+        assignedSections: sections.size,
+        todayClasses: todayClasses.length,
+        attendanceTasks: pendingAttendance.size,
+        examinationTasks: examRows.length,
+        unreadNotifications: Number(unreadRows[0] && unreadRows[0].unread) || 0,
+      },
+      assignedCourses: courses,
+      todayClasses,
+      attendanceTasks: Array.from(pendingAttendance.values()),
+      examinationTasks: examRows,
+      notifications: notificationRows.map((row) => ({
+        ...row,
+        isRead: Boolean(Number(row.is_read)),
+      })),
+    });
+  } catch (err) {
+    console.error("Teacher dashboard error:", err);
+    return res.status(500).json({ error: "Could not load the dashboard" });
+  }
+}
+
+module.exports = { currentAcademicYear, attendanceBetween, getAdminDashboard, getTeacherDashboard };

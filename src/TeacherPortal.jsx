@@ -59,6 +59,7 @@ export default function TeacherPortal({ user, onLogout }) {
   const [students, setStudents] = useState([]);
   const [timetable, setTimetable] = useState([]);
   const [attendance, setAttendance] = useState([]);
+  const [teacherDashboard, setTeacherDashboard] = useState(null);
 
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(localDateValue);
@@ -95,15 +96,16 @@ export default function TeacherPortal({ user, onLogout }) {
     setError("");
 
     try {
-      const [profileData, courseRows, studentRows, timetableRows] =
+      const [profileData, dashboardData, studentRows, timetableRows] =
         await Promise.all([
           apiRequest("/teachers/me"),
-          apiRequest("/teachers/me/courses"),
+          apiRequest("/dashboard/teacher"),
           apiRequest("/teachers/me/students"),
           apiRequest("/teachers/me/timetable"),
         ]);
 
-      const safeCourses = Array.isArray(courseRows) ? courseRows : [];
+      const safeCourses = Array.isArray(dashboardData?.assignedCourses) ? dashboardData.assignedCourses : [];
+      setTeacherDashboard(dashboardData || null);
 
       setProfile(profileData || {});
       setProfileDraft(profileData || {});
@@ -471,24 +473,65 @@ export default function TeacherPortal({ user, onLogout }) {
           </div>
         ) : (
           <>
-            <section className="teacher-stat-grid">
-              <article>
-                <span>Assigned courses</span>
-                <strong>{courses.length}</strong>
-              </article>
-              <article>
-                <span>Assigned students</span>
-                <strong>{students.length}</strong>
-              </article>
-              <article>
-                <span>Timetable sessions</span>
-                <strong>{timetable.length}</strong>
-              </article>
-              <article>
-                <span>Attendance marked for selected course</span>
-                <strong>{attendance.length - attendanceCounts.unmarked}</strong>
-              </article>
-            </section>
+            {teacherDashboard && (
+              <>
+                <section className="teacher-stat-grid">
+                  <article><span>Assigned courses</span><strong>{teacherDashboard.summary.assignedCourses}</strong></article>
+                  <article><span>Assigned sections</span><strong>{teacherDashboard.summary.assignedSections}</strong></article>
+                  <article><span>Today's classes</span><strong>{teacherDashboard.summary.todayClasses}</strong></article>
+                  <article><span>Attendance tasks</span><strong>{teacherDashboard.summary.attendanceTasks}</strong></article>
+                  <article><span>Examination tasks</span><strong>{teacherDashboard.summary.examinationTasks}</strong></article>
+                  <article><span>Unread notifications</span><strong>{teacherDashboard.summary.unreadNotifications}</strong></article>
+                </section>
+
+                <div className="teacher-dashboard-focus-grid">
+                  <section className="teacher-panel">
+                    <div className="teacher-panel-heading"><div><h2>Today's classes</h2><p>Published timetable sessions scheduled for today</p></div></div>
+                    {teacherDashboard.todayClasses.length ? (
+                      <div className="teacher-dashboard-items">
+                        {teacherDashboard.todayClasses.map((item) => (
+                          <article className="teacher-dashboard-item" key={item.id}>
+                            <span className="teacher-dashboard-time">{item.startTime}–{item.endTime}</span>
+                            <div><strong>{item.courseCode} · {item.courseName}</strong><span>{item.sectionCode || "Section not set"} · {item.room || "Room not set"}</span></div>
+                            <span className={item.attendancePending ? "teacher-task-status is-pending" : "teacher-task-status is-complete"}>{item.attendancePending ? "Attendance pending" : "Marked"}</span>
+                          </article>
+                        ))}
+                      </div>
+                    ) : <p className="teacher-empty">No classes are scheduled for today.</p>}
+                    {teacherDashboard.attendanceTasks.length > 0 && <a className="teacher-dashboard-link" href="#teacher-attendance">Open attendance tasks</a>}
+                  </section>
+
+                  <section className="teacher-panel">
+                    <div className="teacher-panel-heading"><div><h2>Examination tasks</h2><p>Results to complete, revise or submit for approval</p></div></div>
+                    {teacherDashboard.examinationTasks.length ? (
+                      <div className="teacher-dashboard-items">
+                        {teacherDashboard.examinationTasks.slice(0, 6).map((item) => (
+                          <article className="teacher-dashboard-item" key={item.examCourseId}>
+                            <div><strong>{item.examName} · {item.courseCode}</strong><span>{item.courseName} · {item.startDate || "Date not set"}</span></div>
+                            <span className="teacher-task-status is-pending">{item.resultStatus === "Submitted" ? "Awaiting approval" : item.resultStatus === "Returned" ? "Returned" : "Not submitted"}</span>
+                          </article>
+                        ))}
+                      </div>
+                    ) : <p className="teacher-empty">There are no outstanding examination tasks.</p>}
+                    <a className="teacher-dashboard-link" href="#teacher-marks">Open examination marks</a>
+
+                    <div className="teacher-dashboard-notifications">
+                      <div className="teacher-panel-heading"><div><h2>Recent notifications</h2><p>Your latest account notifications</p></div><a href="#teacher-notices">View all</a></div>
+                      {teacherDashboard.notifications.length ? (
+                        <div className="teacher-dashboard-items">
+                          {teacherDashboard.notifications.slice(0, 3).map((item) => (
+                            <article className="teacher-dashboard-item" key={item.id}>
+                              <div><strong>{item.title}</strong><span>{item.message}</span></div>
+                              {!item.isRead && <span className="teacher-task-status is-pending">Unread</span>}
+                            </article>
+                          ))}
+                        </div>
+                      ) : <p className="teacher-empty">You have no notifications.</p>}
+                    </div>
+                  </section>
+                </div>
+              </>
+            )}
 
             <div className="teacher-dashboard-grid">
               <section className="teacher-panel" id="teacher-courses">
@@ -513,8 +556,8 @@ export default function TeacherPortal({ user, onLogout }) {
                           <strong>{course.course_name}</strong>
                           <span>
                             {course.credits} credits
-                            {course.section
-                              ? ` · Section ${course.section}`
+                            {(course.sectionCode || course.section)
+                              ? ` · Section ${course.sectionCode || course.section}`
                               : ""}
                           </span>
                         </div>

@@ -15,7 +15,7 @@ db.query = (sql, params, cb) => {
 const SHARED = [/^\/courses$/, /^\/departments$/, /^\/semesters$/, /^\/registration\//, /^\/login$/, /^\/logout$/, /^\/change-password$/, /^\/messages\/:id\/(read|reply)$/, /^\/me(\/|$)/, /^\/my\/(notices|notifications)(\/|$)/];
 const ALLOWED = {
   student: [...SHARED, /^\/my\//, /^\/student\//],
-  teacher: [...SHARED, /^\/teacher\//],
+  teacher: [...SHARED, /^\/teacher\//, /^\/dashboard\/teacher$/],
 };
 const USERS = {
   student: { id: 1, role: "student", studentId: "S1" },

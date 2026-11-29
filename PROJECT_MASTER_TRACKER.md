@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
 Last updated: 2026-11-29
-Status: ACTIVE DEVELOPMENT — local HEAD d8e927c, 6 local commits on top of origin/main 84ee539, not pushed (see section 11)
+Status: ACTIVE DEVELOPMENT — main at e141777 (synced with origin/main at handoff); Block AJ in progress
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -25,7 +25,7 @@ Source of truth: Current source code + observed test output + verified database 
 | Migrations | backend/database/migrations |
 | Development OS | Windows / PowerShell |
 | Git branch | main |
-| Last confirmed HEAD | 85c8675 (local, not pushed; origin/main is 84ee539) |
+| Last confirmed HEAD | e141777 (main, synced with origin/main at handoff) |
 | Remote | origin/main (github.com/RahiDstarLord-sudo/student-management-system-Final) |
 
 Architecture: React SPA -> Express REST API -> MySQL/MariaDB.
@@ -85,6 +85,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | FEE-01 | Fee/invoice management | Implemented (categories, two-decimal amounts, no future payments, receipts, report) | Fees & Payments, Fee Reports | Migration 008 | Sandbox HTTP | feeRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification | Unit + sandbox HTTP (21 checks) | VERIFIED IN SANDBOX |
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
+| DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); live DB/build verification pending | IMPLEMENTED — NOT TESTED |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
@@ -788,4 +789,20 @@ Tests: new backend/tests/dashboard.test.js (computed figures and the admin-only 
 
 Sandbox HTTP on three data sets (Phase 9 approval flow, Phase 10 fees, Phase 7 attendance): every figure matched the data the script created (for example invoiced 24100, collected 9500 after a 500 refund, waived 2000, outstanding 12600; one published examination, pass rate 100%, average 75%; 30-day attendance 50% of 2 records); a student 403, no token 401.
 
-Next in Phase 12: teacher dashboard, then student dashboard.
+Next in Phase 12: student dashboard.
+
+<!-- TRACKER-UPDATE-2026-11-29-AJ -->
+## Work Log — 2026-11-29 (Phase 12: teacher dashboard)
+
+Before: the teacher overview counted assigned courses, students, timetable entries and attendance for whichever course was selected in the browser. It did not identify today's published classes, unmarked attendance sessions, examination result tasks or the teacher's own notification summary.
+
+Backend: added GET /api/dashboard/teacher behind requireAuth and requireTeacher. The endpoint reads only the authenticated teacher's active course assignments, today's effective published timetable entries, attendance sessions for those assignments, non-cancelled unpublished examination courses in Draft/Returned/Submitted result states, and the signed-in user's five latest notifications plus unread count. No schema change; no state-changing action.
+
+UI: TeacherPortal now uses the server summary for assigned course/section counts, today's classes, attendance tasks, examination tasks and unread notifications. It shows today's class attendance state, outstanding exam result states and recent personal notifications. Existing course, student, timetable, attendance, marks, notices, messaging and leave workflows remain in place.
+
+Tests: new teacherDashboard.test.js covers teacher-scoped query shapes, distinct course/section/task counts, empty data and query failure; routeAccess.test.js allows the teacher's self-service dashboard route and continues to deny it to students. Backend suite: 215 tests (215 passed, 0 skipped).
+
+Sandbox HTTP: 31/31 Express HTTP checks passed with database queries stubbed, covering authentication, role isolation, teacher scoping, published/effective timetable filters, attendance states, exam workflow states and personal notifications. This is not a live-database test: no MariaDB server/client is available in this build environment. JSX syntax parsing passed; a full Vite build could not run because the uploaded node_modules contains Windows-only Rollup/esbuild binaries. The delivered PowerShell block runs the full build on the user's Windows machine before commit.
+
+Next: Phase 12, block AK — student dashboard.
+
