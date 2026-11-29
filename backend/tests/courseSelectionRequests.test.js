@@ -4,6 +4,10 @@ const assert = require("node:assert/strict");
 let activeState;
 
 const mockDb = {
+  query(sql, params, callback) {
+    const done = typeof params === "function" ? params : callback;
+    if (done) done(null, { insertId: 1 });
+  },
   promise() {
     return {
       async getConnection() {

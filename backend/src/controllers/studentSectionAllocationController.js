@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { writeAuditLog } = require("../utils/auditLogger");
 
 async function getAllocations(req, res) {
   try {
@@ -141,6 +142,12 @@ async function updateAllocation(req, res) {
     );
 
     await conn.commit();
+    writeAuditLog(req, {
+      action: sectionId === null ? "STUDENT_SECTION_CLEARED" : "STUDENT_SECTION_ASSIGNED",
+      entityType: "student_enrollment",
+      entityId: enrollmentId,
+      newValues: { student_id: enrollments[0].student_id, section_id: sectionId },
+    });
     return res.json({
       success: true,
       message: sectionId === null ? "Student section allocation cleared." : "Student section assigned successfully.",

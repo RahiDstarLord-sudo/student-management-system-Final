@@ -1,5 +1,6 @@
 ﻿
 const db = require("../config/db");
+const { writeAuditLog } = require("../utils/auditLogger");
 
 function studentOnly(req, res) {
   if (!req.user || req.user.role !== "student" || !req.user.studentId) {
@@ -496,6 +497,13 @@ async function approveCourseSelectionRequest(req, res) {
 
     await conn.commit();
 
+    writeAuditLog(req, {
+      action: "COURSE_SELECTION_APPROVED",
+      entityType: "course_selection_request",
+      entityId: requestId,
+      newValues: { status: "Approved" },
+    });
+
     return res.json({
       success: true,
       message: "Course selection request approved",
@@ -538,6 +546,13 @@ async function rejectCourseSelectionRequest(req, res) {
         error: "Pending course selection request not found",
       });
     }
+
+    writeAuditLog(req, {
+      action: "COURSE_SELECTION_REJECTED",
+      entityType: "course_selection_request",
+      entityId: requestId,
+      newValues: { status: "Rejected" },
+    });
 
     return res.json({
       success: true,

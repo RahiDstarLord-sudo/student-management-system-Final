@@ -442,3 +442,12 @@ Route authorization audit (behavioural, run against every router with no permiss
 Session handling: the frontend handled an expired token (401) in some places and not in others (most Student Portal calls had no handling). src/services/sessionGuard.js, installed in main.jsx, now ends the session for every authenticated API call that returns 401: it clears the stored login and returns to the sign-in screen. Login and logout calls are excluded.
 
 Still not reviewed in Phase 14: per-controller input validation and audit log coverage for every write action, responsive layout check, deployment configuration.
+
+<!-- TRACKER-UPDATE-2026-11-29-G -->
+## Work Log — 2026-11-29 (Phase 14: audit log coverage)
+
+Audit coverage review of all write routes (POST, PUT, PATCH, DELETE): 66 of 80 already wrote audit entries. Six business actions did not and now do: admin attendance save (ATTENDANCE_SAVED), teacher attendance save (TEACHER_ATTENDANCE_SAVED), examination update (EXAMINATION_UPDATED), course selection approve and reject (COURSE_SELECTION_APPROVED, COURSE_SELECTION_REJECTED), student section allocation (STUDENT_SECTION_ASSIGNED, STUDENT_SECTION_CLEARED). Attendance entries store the date, student count and status counts, not every student. backend/tests/auditCoverage.test.js fails if one of these handlers stops writing an audit entry.
+
+Deliberately not audited: login and logout (recorded in login_logs and sessions), registration verify (no data written), student course selection submission and teacher profile change submission (self-service requests; their review is audited). Registration approve and reject are audited through an injected logger.
+
+Still not reviewed in Phase 14: per-controller input validation, responsive layout check, deployment configuration.

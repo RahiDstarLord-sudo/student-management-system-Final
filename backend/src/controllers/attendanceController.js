@@ -58,6 +58,16 @@ function getAttendanceByDate(req, res) {
   );
 }
 
+function summarizeAttendance(date, records) {
+  const counts = {};
+
+  records.forEach((record) => {
+    counts[record.status] = (counts[record.status] || 0) + 1;
+  });
+
+  return { date, student_count: records.length, status_counts: counts };
+}
+
 function saveAttendance(req, res) {
   const { date, records } = req.body || {};
 
@@ -130,6 +140,11 @@ function saveAttendance(req, res) {
                 }
 
                 connection.release();
+                writeAuditLog(req, {
+                  action: "ATTENDANCE_SAVED",
+                  entityType: "attendance",
+                  newValues: summarizeAttendance(date, records),
+                });
                 res.json({ success: true, saved: records.length });
               });
             }
@@ -365,6 +380,12 @@ function saveTeacherAttendance(req, res) {
                         connection.commit((commitErr) => {
                           if (commitErr) return rollbackWithError(commitErr, "Could not save attendance");
                           connection.release();
+                          writeAuditLog(req, {
+                            action: "TEACHER_ATTENDANCE_SAVED",
+                            entityType: "attendance_session",
+                            entityId: sessionId,
+                            newValues: { teacher_course_id: teacherCourseId, ...summarizeAttendance(date, records) },
+                          });
                           return res.json({ success: true, saved: records.length, attendanceSessionId: sessionId });
                         });
                       }

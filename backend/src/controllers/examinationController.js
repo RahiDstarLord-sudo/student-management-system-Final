@@ -198,6 +198,13 @@ function updateExamination(req, res) {
             });
           }
 
+          writeAuditLog(req, {
+            action: "EXAMINATION_UPDATED",
+            entityType: "examination",
+            entityId: Number(req.params.id),
+            newValues: rows[0],
+          });
+
           res.json(rows[0]);
         }
       );
