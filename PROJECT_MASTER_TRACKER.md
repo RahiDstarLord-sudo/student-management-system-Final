@@ -190,14 +190,15 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–023, sequential, 23 SQL files. Next new migration must be 024.
+Current source inventory: 001–024, sequential, 24 SQL files. Next new migration must be 025.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
+Migration 024: CREATE TABLE IF NOT EXISTS leave_requests, student_id nullable, teacher_id column and index (teacher leave requests). Additive, no rows changed.
 Migration 023: CREATE TABLE IF NOT EXISTS exam_result_publications; deletes the superadmin role row only when no user holds it (no-op on live DB).
 Migration 019: adds permissions academic_years.manage and semesters.manage to the admin role (INSERT IGNORE).
 Migration 020: creates course_selection_requests and course_selection_request_items (IF NOT EXISTS).
 Live status verified read-only on 2026-11-29: 20 files, 20 recorded, 0 pending (npm run db:migrate:status).
-Applied by the user on the live DB on 2026-11-29: 021, 022, 023. Status after 023: 23 files, 23 recorded, 0 pending.
+Applied by the user on the live DB on 2026-11-29: 021, 022, 023, 024. Status after 024: 24 files, 24 recorded, 0 pending.
 Migration checksum drift (resolved in code, database untouched):
 - 013 and 014 are recorded under swapped legacy names; content matches the current files. The existing alias logic in migrate.js handles this.
 - 016 and 020 were recorded from LF files; the Windows working tree uses CRLF. Accepted as line-endings-only.
@@ -391,3 +392,25 @@ Open items:
 - 12 tables are still created only by server.js DDL; exam_result_publications is now covered by migration 023.
 - Teacher-side attendance, leave and message workflows not yet re-verified.
 - Nothing pushed to origin/main yet.
+
+<!-- TRACKER-UPDATE-2026-11-29-C -->
+## Work Log — 2026-11-29 (teacher workflows, decisions)
+
+| Commit | Change | Evidence |
+|---|---|---|
+| ee78d73 | Admin message to "staff" is delivered to teacher accounts (the system has no staff role); GET /api/teachers/me/messages and a Messages section in the Teacher Portal; admin audience label "All teachers" | 89/89 tests, build passed |
+| 3844f06 | Teacher leave requests: migration 024, /api/teachers/me/leaves (list, create, cancel own pending), Leave section in the Teacher Portal, admin Leave Requests page shows teacher requests | 94/94 tests, build passed, migration 024 applied (24/24) |
+
+Verified by code review (not exercised live): teacher attendance is scoped to the teacher's own active assignment and enrolled active students, saved in a transaction.
+
+Decisions:
+- Academic Structure routes stay admin-only (router.use requireAuth + requireRole admin). The system has exactly three roles and no other role manages academic structure, so no permission key is added.
+- The users.role enum still contains superadmin (migration 011 verification checks it). The superadmin roles row is removed by migration 023 only when no user holds it.
+
+Remaining before the project can be called complete (no production-readiness claim yet):
+- Live end-to-end check of exam flow: create an examination with a course, teacher enters marks, student sees the exam.
+- Phase 9 results: result approval and grading rules (inspect institutional rules first).
+- Phase 6/7 live check: timetable entries and section allocation do not exist in the live DB.
+- Teacher availability page is not in the admin sidebar (decision pending).
+- Phase 13/14: UI consistency pass and security review.
+- Tables still created only by server.js DDL: see section 7.
