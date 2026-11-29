@@ -1316,10 +1316,19 @@ function TimetableTab({ timetable = [], loading = false, error = "" }) {
 
 function ExamsTab({ student, courses }) {
   const [showCard, setShowCard] = useState(false);
+  const [exams, setExams] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api("/api/student/examinations")
+      .then((data) => { if (active) setExams(Array.isArray(data) ? data : []); })
+      .catch(() => { if (active) setExams([]); });
+    return () => { active = false; };
+  }, []);
 
   const totalDue = 0;
 
-  const upcoming = EXAMS.filter((e) => daysFromToday(e.date) >= 0);
+  const upcoming = exams.filter((e) => daysFromToday(e.date) >= 0);
   const next = upcoming[0];
 
   if (showCard) {
@@ -1339,7 +1348,7 @@ function ExamsTab({ student, courses }) {
             <div className="brand-mark">G</div>
             <div>
               <h3>Greenfield University</h3>
-              <span>Admit card Â· Semester 2 final examination</span>
+              <span>Admit card{exams[0] ? ` · ${exams[0].examName}` : ""}</span>
             </div>
           </div>
 
@@ -1373,12 +1382,12 @@ function ExamsTab({ student, courses }) {
                 </tr>
               </thead>
               <tbody>
-                {EXAMS.map((e) => (
-                  <tr key={e.code}>
+                {exams.map((e) => (
+                  <tr key={`${e.examId}-${e.code}`}>
                     <td>{fmtDate(e.date)}</td>
                     <td>{courseName(e.code, courses)}</td>
-                    <td>{e.time}</td>
-                    <td>{e.room}</td>
+                    <td>{e.time || "—"}</td>
+                    <td>{e.room || "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1418,19 +1427,19 @@ function ExamsTab({ student, courses }) {
         </div>
         <div className="sp-stat">
           <span>Total exams</span>
-          <strong>{EXAMS.length}</strong>
+          <strong>{exams.length}</strong>
         </div>
       </div>
 
       <section className="sp-card">
         <div className="sp-card-head">
           <h3>Published examination schedule</h3>
-          <button className="button button-primary" onClick={() => setShowCard(true)} disabled={!EXAMS.length}>
+          <button className="button button-primary" onClick={() => setShowCard(true)} disabled={!exams.length}>
             View admit card
           </button>
         </div>
 
-        {EXAMS.length === 0 ? (
+        {exams.length === 0 ? (
           <p className="sp-empty-state">No examination schedule has been published for your account.</p>
         ) : <div className="table-scroll">
           <table className="sp-table">
@@ -1444,17 +1453,17 @@ function ExamsTab({ student, courses }) {
               </tr>
             </thead>
             <tbody>
-              {EXAMS.map((e) => {
+              {exams.map((e) => {
                 const left = daysFromToday(e.date);
                 return (
-                  <tr key={e.code}>
+                  <tr key={`${e.examId}-${e.code}`}>
                     <td>{fmtDate(e.date)}</td>
                     <td>
                       <strong>{courseName(e.code, courses)}</strong>
                       <div className="sp-muted">{e.code}</div>
                     </td>
-                    <td>{e.time}</td>
-                    <td>{e.room}</td>
+                    <td>{e.time || "—"}</td>
+                    <td>{e.room || "—"}</td>
                     <td>
                       {left < 0 ? (
                         <span className="sp-muted">Completed</span>

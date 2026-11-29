@@ -26,6 +26,7 @@ const semesterRoutes = require("./src/routes/semesterRoutes");
 const academicYearRoutes = require("./src/routes/academicYearRoutes");
 const studentCourseSelectionRoutes = require("./src/routes/studentCourseSelectionRoutes");
 const studentTimetableRoutes = require("./src/routes/studentTimetableRoutes");
+const studentExaminationRoutes = require("./src/routes/studentExaminationRoutes");
 const academicStructureRoutes = require("./src/routes/academicStructureRoutes");
 
 
@@ -91,6 +92,7 @@ app.use("/api", semesterRoutes);
 app.use("/api", academicYearRoutes);
 app.use("/api", studentCourseSelectionRoutes);
 app.use("/api", studentTimetableRoutes);
+app.use("/api", studentExaminationRoutes);
 app.use("/api/academic-structure", academicStructureRoutes);
 
 
