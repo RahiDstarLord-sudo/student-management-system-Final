@@ -99,7 +99,7 @@ function taka(n) {
 }
 
 function formatFeeDate(value) {
-  if (!value) return "â€”";
+  if (!value) return "—";
   const date = new Date(`${value}T00:00:00`);
   return Number.isNaN(date.getTime())
     ? value
@@ -1078,7 +1078,7 @@ function ResultsTab({ student }) {
                   </div>
 
                   <small className="sp-muted">
-                    {report.courses} courses Â· {report.credits.toFixed(2)} credits
+                    {report.courses} courses · {report.credits.toFixed(2)} credits
                   </small>
                 </div>
               ))}
@@ -1113,7 +1113,7 @@ function ResultsTab({ student }) {
                   className="button button-outline"
                   onClick={() => window.print()}
                 >
-                  â†“ Print transcript
+                  ↓ Print transcript
                 </button>
               </div>
             </div>
@@ -1122,7 +1122,7 @@ function ResultsTab({ student }) {
               <h3>Greenfield University</h3>
               <p>Academic Transcript</p>
               <p>
-                Student: {student.name} Â· ID: {student.id}
+                Student: {student.name} · ID: {student.id}
               </p>
               <p>Semester: {selectedSemester}</p>
             </div>
@@ -1362,10 +1362,10 @@ function ExamsTab({ student, courses }) {
       <>
         <div className="sp-noprint sp-actions" style={{ marginBottom: 14 }}>
           <button className="button button-outline" onClick={() => setShowCard(false)}>
-            â† Back to schedule
+            ← Back to schedule
           </button>
           <button className="button button-primary" onClick={() => window.print()}>
-            â†“ Print admit card
+            ↓ Print admit card
           </button>
         </div>
 
@@ -1678,7 +1678,7 @@ function LeaveTab() {
                       <strong>{l.type}</strong>
                       <span>
                         {fmtDate(l.from)}
-                        {l.to !== l.from && ` to ${fmtDate(l.to)}`} Â· {days} day
+                        {l.to !== l.from && ` to ${fmtDate(l.to)}`} · {days} day
                         {days === 1 ? "" : "s"}
                       </span>
                       <span>{l.reason}</span>
@@ -1742,16 +1742,16 @@ function LibraryTab() {
               const fine = bookFine(b);
 
               let note = `Due ${fmtDate(b.due)}`;
-              if (left < 0) note += ` Â· ${Math.abs(left)} days late Â· fine ${taka(fine)}`;
-              else if (left === 0) note += " Â· due today";
-              else note += ` Â· ${left} day${left === 1 ? "" : "s"} left`;
+              if (left < 0) note += ` · ${Math.abs(left)} days late · fine ${taka(fine)}`;
+              else if (left === 0) note += " · due today";
+              else note += ` · ${left} day${left === 1 ? "" : "s"} left`;
 
               return (
                 <li key={b.id}>
                   <div>
                     <strong>{b.title}</strong>
                     <span>
-                      {b.author} Â· issued {fmtDate(b.issued)}
+                      {b.author} · issued {fmtDate(b.issued)}
                     </span>
                     <span>{note}</span>
                   </div>
@@ -1841,11 +1841,11 @@ function FeesTab({ student }) {
         <div className="sp-card-head">
           <h3>Invoices</h3>
           <div className="sp-actions">
-            <button className="button button-outline" onClick={() => window.print()}>â†“ Print statement</button>
+            <button className="button button-outline" onClick={() => window.print()}>↓ Print statement</button>
             <button className="button button-outline" onClick={loadFees} disabled={loading}>Refresh</button>
           </div>
         </div>
-        <p className="sp-print-only">Fee statement Â· {student.name} Â· {student.id}</p>
+        <p className="sp-print-only">Fee statement · {student.name} · {student.id}</p>
         {error && <div className="sp-fee-alert sp-fee-error">{error}</div>}
         {loading ? <div className="sp-empty">Loading your fee statement...</div> :
           invoices.length === 0 ? <div className="sp-empty">No fee invoices have been issued to your account.</div> : (
@@ -1879,7 +1879,7 @@ function FeesTab({ student }) {
                 {invoices.flatMap((invoice) => (invoice.payments || []).map((payment) => (
                   <tr key={payment.id}>
                     <td>{formatFeeDate(payment.paid_at)}</td><td>{invoice.invoiceNo}</td>
-                    <td>{payment.payment_method}</td><td>{payment.reference_no || "â€”"}</td>
+                    <td>{payment.payment_method}</td><td>{payment.reference_no || "—"}</td>
                     <td>{taka(Number(payment.amount))}</td>
                     <td>
                       <button type="button" className="button button-outline" onClick={() => api(`/api/my/fees/payments/${payment.id}/receipt`).then((receipt) => printReceipt(receipt)).catch(() => {})}>
@@ -1971,7 +1971,7 @@ function NoticesTab() {
           <button type="button" className="sp-link" onClick={loadAnnouncements} disabled={loading}>Refresh</button>
         </div>
         {announcementError && <p className="sp-alert sp-alert-error" role="alert">{announcementError}</p>}
-        {loading ? <p className="sp-muted">Loading your messagesâ€¦</p> : announcements.length === 0 ? (
+        {loading ? <p className="sp-muted">Loading your messages…</p> : announcements.length === 0 ? (
           <p className="sp-empty-state">There are no messages or notices for your account yet.</p>
         ) : (
           <ul className="sp-notices">

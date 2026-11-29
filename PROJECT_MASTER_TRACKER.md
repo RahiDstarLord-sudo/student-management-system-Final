@@ -87,6 +87,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
 | DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
 | DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
+| UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; corrected StudentPortal encoding | No schema change | Route-level dynamic imports and readable Unicode labels | Backend suite + production build (PowerShell) | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
@@ -823,3 +824,11 @@ Tests: studentDashboard.test.js covers selected-course de-duplication, semester 
 Build: the sandbox cannot run Vite because the uploaded dependency tree contains Windows-only Rollup binaries; the PowerShell block runs npm run build on the user's Windows machine before commit. Database: no schema change and no migration. No live database data was modified.
 
 Next: Phase 13 - global UI/UX consistency, including StudentPortal mojibake fixes and React lazy code-splitting for the oversized bundle.
+
+
+<!-- TRACKER-UPDATE-2026-11-29-AL -->
+## Work Log — 2026-11-29 (Phase 13, Block AL: UI encoding and route-level code splitting; no migration)
+
+Fixed the known mojibake sequences in src/StudentPortal.jsx (em dash, ellipsis, arrows and middle dot) without changing dashboard logic or institutional data. Updated src/App.jsx to load student and teacher portals, registration, dashboard and large administrator feature pages with React.lazy and Suspense. This defers page bundles until the corresponding role/page is opened instead of shipping the full application in the initial JavaScript chunk. Existing routes, authorization and API calls are unchanged.
+
+Verification: backend tests and Vite production build run by the guarded PowerShell block. The Vite chunk-size warning must be reviewed from the actual Windows build output; if a remaining chunk is above 500 kB, the next Phase 13 block will split the remaining shared module rather than raising the warning limit. No database migration or live database operation.

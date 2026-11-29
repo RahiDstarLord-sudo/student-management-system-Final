@@ -1,22 +1,26 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { API_BASE } from "./services/apiConfig";
 import "./App.css";
-import StudentPortal from "./StudentPortal";
-import { ExaminationsPage, TimetablePage, MessagesPage, SettingsPage } from "./AdminModules";
-import CourseRequestsPage from "./CourseRequestsPage";
-import TeacherPortal from "./TeacherPortal";
-import StudentRegistrationPage from "./StudentRegistrationPage";
-import RegistrationManagementPage from "./RegistrationManagementPage";
-import TeacherCourseAssignmentsPage from "./TeacherCourseAssignmentsPage";
-import AcademicStructurePage from "./AcademicStructurePage";
-import TeacherProfileApprovalsPage from "./TeacherProfileApprovalsPage";
-import TeacherAvailabilityPage from "./TeacherAvailabilityPage";
-import AttendanceReportsPage from "./AttendanceReportsPage";
-import ResultApprovalsPanel from "./ResultApprovalsPanel";
-import FeeReportsPage from "./FeeReportsPage";
-import AnnouncementsPage from "./AnnouncementsPage";
-import AdminDashboard from "./AdminDashboard";
+/* BLOCK-AL-UIX-CODE-SPLIT */
+const StudentPortal = lazy(() => import("./StudentPortal"));
+const TeacherPortal = lazy(() => import("./TeacherPortal"));
+const StudentRegistrationPage = lazy(() => import("./StudentRegistrationPage"));
+const RegistrationManagementPage = lazy(() => import("./RegistrationManagementPage"));
+const CourseRequestsPage = lazy(() => import("./CourseRequestsPage"));
+const TeacherCourseAssignmentsPage = lazy(() => import("./TeacherCourseAssignmentsPage"));
+const AcademicStructurePage = lazy(() => import("./AcademicStructurePage"));
+const TeacherProfileApprovalsPage = lazy(() => import("./TeacherProfileApprovalsPage"));
+const TeacherAvailabilityPage = lazy(() => import("./TeacherAvailabilityPage"));
+const AttendanceReportsPage = lazy(() => import("./AttendanceReportsPage"));
+const ResultApprovalsPanel = lazy(() => import("./ResultApprovalsPanel"));
+const FeeReportsPage = lazy(() => import("./FeeReportsPage"));
+const AnnouncementsPage = lazy(() => import("./AnnouncementsPage"));
+const AdminDashboard = lazy(() => import("./AdminDashboard"));
+const ExaminationsPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.ExaminationsPage })));
+const TimetablePage = lazy(() => import("./AdminModules").then((m) => ({ default: m.TimetablePage })));
+const MessagesPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.MessagesPage })));
+const SettingsPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.SettingsPage })));
 import { NotificationList, useUnreadNotifications } from "./NotificationCenter";
 import { printReceipt } from "./feeReceipt";
 import { SemesterFeeForm, AdjustmentDialog } from "./FeeAdjustments";
@@ -441,9 +445,9 @@ function App() {
 if (!user) {
   if (showRegistration) {
     return (
-      <StudentRegistrationPage
-        onBack={() => setShowRegistration(false)}
-      />
+      <Suspense fallback={<div className="surface" role="status">Loading registration...</div>}>
+        <StudentRegistrationPage onBack={() => setShowRegistration(false)} />
+      </Suspense>
     );
   }
 
@@ -478,11 +482,11 @@ if (
 }
 
 if (user.role === "student") {
-  return <StudentPortal user={user} onLogout={logout} />;
+  return <Suspense fallback={<div className="surface" role="status">Loading student portal...</div>}><StudentPortal user={user} onLogout={logout} /></Suspense>;
 }
 
 if (user.role === "teacher") {
-  return <TeacherPortal user={user} onLogout={logout} />;
+  return <Suspense fallback={<div className="surface" role="status">Loading teacher portal...</div>}><TeacherPortal user={user} onLogout={logout} /></Suspense>;
 }
 if (user.role !== "admin") {
   return (
@@ -741,6 +745,7 @@ if (user.role !== "admin") {
              DASHBOARD PAGE
           ================================================= */}
 
+          <Suspense fallback={<div className="surface" role="status" aria-live="polite">Loading page...</div>}>
           {activePage === "Dashboard" ? (
             <>
 
@@ -1028,6 +1033,7 @@ if (user.role !== "admin") {
               </button>
             </section>
           )}
+          </Suspense>
 
           {/* ================= FOOTER ================= */}
 
