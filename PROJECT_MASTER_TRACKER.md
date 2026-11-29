@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
 Last updated: 2026-11-29
-Status: ACTIVE DEVELOPMENT — local commit 85c8675 on top of 84ee539, not pushed (see section 11)
+Status: ACTIVE DEVELOPMENT — local HEAD d8e927c, 6 local commits on top of origin/main 84ee539, not pushed (see section 11)
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -190,10 +190,14 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–020, sequential, 20 SQL files. Next new migration must be 021.
+Current source inventory: 001–023, sequential, 23 SQL files. Next new migration must be 024.
+Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
+Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
+Migration 023: CREATE TABLE IF NOT EXISTS exam_result_publications; deletes the superadmin role row only when no user holds it (no-op on live DB).
 Migration 019: adds permissions academic_years.manage and semesters.manage to the admin role (INSERT IGNORE).
 Migration 020: creates course_selection_requests and course_selection_request_items (IF NOT EXISTS).
 Live status verified read-only on 2026-11-29: 20 files, 20 recorded, 0 pending (npm run db:migrate:status).
+Applied by the user on the live DB on 2026-11-29: 021, 022, 023. Status after 023: 23 files, 23 recorded, 0 pending.
 Migration checksum drift (resolved in code, database untouched):
 - 013 and 014 are recorded under swapped legacy names; content matches the current files. The existing alias logic in migrate.js handles this.
 - 016 and 020 were recorded from LF files; the Windows working tree uses CRLF. Accepted as line-endings-only.
@@ -274,7 +278,7 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Post-analysis fixes, live DB verification and migration-runner fix (2026-11-29). All verified; code committed locally as 85c8675 (not pushed).
+Foundation fixes and workflow integration (2026-11-29): permission seed, real dashboard, fee cancel, student exams API, teacher exam marks. All committed locally (HEAD d8e927c), not pushed.
 
 COMPLETED THIS SESSION (code in commit 85c8675; this tracker is committed separately):
 - studentTimetableController.js: timetable limited to published versions of the student's own department.
@@ -284,7 +288,7 @@ COMPLETED THIS SESSION (code in commit 85c8675; this tracker is committed separa
 - This tracker updated.
 
 NEXT ACTION:
-Commit this tracker update. Push 85c8675 and the tracker commit only when the user requests it. Then pick the next module with the user.
+Commit this tracker update, then push when the user runs the push command. Next module: teacher-side attendance, leave and message workflow checks, then Phase 2 Academic Structure permission decision, then final build and tracker.
 
 BLOCKERS:
 - Frontend production build not re-run on 84ee539 (npm run build).
@@ -296,7 +300,8 @@ REQUIRED APPROVALS:
 - Explicit approval before Git commit/push.
 
 LAST VERIFIED RESULT:
-- User's machine 2026-11-29: npm test 69 tests, 69 pass, 0 fail.
+- User's machine 2026-11-29: npm test 85 tests, 85 pass, 0 fail; npm run build passes; git status clean at d8e927c.
+- User's machine 2026-11-29: npm run db:migrate:status after 023: 23 recorded, 0 pending.
 - User's machine 2026-11-29: npm run db:migrate:status, 20 recorded, 0 pending, all checksums OK, no SQL executed.
 
 Only one implementation task may be active at a time.
@@ -366,3 +371,23 @@ Database greenfield_college, MariaDB 10.11.16. Only SELECT/SHOW queries ran, in 
 - Enrollments: 2 total, 2 active, 2 active without section. course_selections: 6 (all Selected). course_selection_requests: none.
 - Timetable: version 1 published (department 1, year 1, semester 1), 0 entries; version 4 draft, 0 entries. No year/semester has more than one published version. No timetable entry without a version.
 
+<!-- TRACKER-UPDATE-2026-11-29-B -->
+## Work Log — 2026-11-29 (migrations 021–023)
+
+| Commit | Change | Evidence |
+|---|---|---|
+| 43529c5 | Migration 021 permission seed, permissionSeedCoverage.test.js, dashboard shows active students, active approved teachers, pending approvals, pending leaves, outstanding fees | 71/71 tests, build passed |
+| 725ba3a | Migration 022, fee invoices are cancelled instead of deleted; invoices with payments cannot be cancelled (409); cancelled invoices accept no payments and have due 0; audit FEE_INVOICE_CANCELLED | 74/74 tests |
+| 6bb7c86 | GET /api/student/examinations scoped to the student's selected courses and active enrollment; Student Exams tab uses it | 77/77 tests |
+| d8e927c | Teacher exam marks: /api/teachers/me/exam-courses, students, marks (PUT). Only assigned courses, only enrolled students, max marks enforced, locked after publication. Migration 023 | 85/85 tests, build passed |
+
+Known issue resolved: patch_marks.js was run twice and duplicated imports, routes and the TeacherMarksPanel mount in teacherRoutes.js and TeacherPortal.jsx (app.integration.test.js failed with a duplicate declaration). Fixed with git restore to HEAD d8e927c. Patch scripts must not be re-run.
+
+Open items:
+- Student Exams and Teacher Exam marks need a live check after an examination with a course exists (none exists in the live DB yet).
+- Result approval/grading rules (Phase 9) are not implemented; inspect existing institutional rules before building.
+- Academic Structure routes use requireRole("admin") without a permission key (decision pending).
+- Teacher availability page exists but is not in the sidebar (decision pending).
+- 12 tables are still created only by server.js DDL; exam_result_publications is now covered by migration 023.
+- Teacher-side attendance, leave and message workflows not yet re-verified.
+- Nothing pushed to origin/main yet.
