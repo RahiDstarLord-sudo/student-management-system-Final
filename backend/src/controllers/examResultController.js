@@ -3,6 +3,7 @@ const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 const { GRADE_SCALE } = require("../utils/gradeScale");
+const { eligibleSql } = require("./examScheduleController");
 
 const gradeFor = (percentage) =>
   GRADE_SCALE.find((g) => percentage >= g.min);
@@ -33,13 +34,13 @@ function getExamCourseStudents(req, res) {
       const course = courses[0];
 
       db.query(
-        `SELECT s.student_id, s.name, s.email, er.marks
-         FROM students s
+        `SELECT eligible.studentId AS student_id, eligible.name, s.email, er.marks, eligible.participation
+         FROM (${eligibleSql()}) AS eligible
+         INNER JOIN students s ON s.student_id = eligible.studentId
          LEFT JOIN exam_results er
-           ON er.student_id = s.student_id AND er.exam_course_id = ?
-         WHERE TRIM(s.course) = ? OR TRIM(s.course) = ?
-         ORDER BY s.name ASC`,
-        [examCourseId, course.course_code, course.course_name],
+           ON er.student_id = eligible.studentId AND er.exam_course_id = ?
+         ORDER BY eligible.name ASC`,
+        [examCourseId, examCourseId],
         (studentErr, students) => {
           if (studentErr) {
             console.error(studentErr);
@@ -66,7 +67,10 @@ function saveExamCourseResults(req, res) {
   }
 
   db.query(
-    "SELECT id, examination_id, course_id, max_marks FROM exam_courses WHERE id = ? LIMIT 1",
+    `SELECT ec.id, ec.examination_id, ec.course_id, ec.max_marks, e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published
+     FROM exam_courses ec INNER JOIN examinations e ON e.id = ec.examination_id
+     LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+     WHERE ec.id = ? LIMIT 1`,
     [examCourseId],
     (err, rows) => {
       if (err) {
@@ -82,6 +86,10 @@ function saveExamCourseResults(req, res) {
         });
       }
 
+      if (rows[0].exam_status === "Cancelled") return res.status(409).json({ error: "This examination is cancelled" });
+      if (Number(rows[0].is_published) === 1) {
+        return res.status(409).json({ error: "Results are published; unpublish them before changing marks" });
+      }
       const maxMarks = Number(rows[0].max_marks);
       const clean = [];
 
@@ -104,6 +112,19 @@ function saveExamCourseResults(req, res) {
       }
 
       const studentIds = [...new Set(clean.map((entry) => entry[1]))];
+      if (studentIds.length !== clean.length) {
+        return res.status(400).json({ error: "Each student can appear only once" });
+      }
+      db.query(eligibleSql(), [examCourseId], (eligErr, eligibleRows) => {
+      if (eligErr) {
+        console.error(eligErr);
+        return res.status(500).json({ error: "Could not verify student eligibility" });
+      }
+      const allowed = new Map(eligibleRows.map((row) => [row.studentId, row]));
+      const blocked = studentIds.find((id) => !allowed.has(id) || ["Absent", "Exempted"].includes(allowed.get(id).participation));
+      if (blocked) {
+        return res.status(409).json({ error: `${blocked} is not eligible for marks in this examination course` });
+      }
 
       // Load existing marks before saving so create/update can be distinguished.
       db.query(
@@ -180,6 +201,7 @@ function saveExamCourseResults(req, res) {
           );
         }
       );
+      });
     }
   );
 }

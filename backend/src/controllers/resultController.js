@@ -161,8 +161,8 @@ function saveResult(req, res) {
 // Student: Get only their own results
 function getMyResults(req, res) {
   db.query(
-    `SELECT course_code AS courseCode,
-            course_name AS courseName,
+    `SELECT course_code AS course_code,
+            course_name AS course_name,
             semester,
             credit,
             marks

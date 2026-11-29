@@ -103,20 +103,10 @@ function formatFeeDate(value) {
     : date.toLocaleDateString("en", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-function gradeOf(marks) {
-  if (marks >= 80) return { grade: "A+", point: 5.0 };
-  if (marks >= 70) return { grade: "A", point: 4.0 };
-  if (marks >= 60) return { grade: "A-", point: 3.5 };
-  if (marks >= 50) return { grade: "B", point: 3.0 };
-  if (marks >= 40) return { grade: "C", point: 2.0 };
-  if (marks >= 33) return { grade: "D", point: 1.0 };
-  return { grade: "F", point: 0 };
-}
-
 function calcGpa(rows) {
   const credits = rows.reduce((sum, row) => sum + Number(row.credit || 0), 0);
   const points = rows.reduce(
-    (sum, row) => sum + gradeOf(Number(row.marks)).point * Number(row.credit || 0),
+    (sum, row) => sum + Number(row.point || 0) * Number(row.credit || 0),
     0
   );
   return credits ? points / credits : 0;
@@ -693,7 +683,7 @@ function DashboardTab({ student, goTo, courses, timetable }) {
                   <strong>{r.course_name}</strong>
                   <span>{r.course_code}</span>
                 </div>
-                <small>{r.marks} Â· {gradeOf(Number(r.marks)).grade}</small>
+                <small>{r.marks}{r.max_marks ? ` / ${r.max_marks}` : ""} · {r.grade}</small>
               </li>
             )) : <li><div><strong>No results available</strong><span>Your results will appear here once published.</span></div></li>}
           </ul>
@@ -1159,7 +1149,7 @@ function ResultsTab({ student }) {
 
                 <tbody>
                   {semesterRows.map((row) => {
-                    const grade = gradeOf(Number(row.marks));
+                    const grade = { grade: row.grade, point: Number(row.point || 0) };
 
                     return (
                       <tr key={`${row.course_code}-${row.semester}`}>

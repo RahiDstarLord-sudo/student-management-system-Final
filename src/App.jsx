@@ -2600,6 +2600,7 @@ function ResultsManagementPage({ students }) {
   const [selectedStudent, setSelectedStudent] = useState("");
   const [marks, setMarks] = useState("");
   const [savedMarks, setSavedMarks] = useState([]);
+  const [eligibleStudents, setEligibleStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -2657,6 +2658,9 @@ function ResultsManagementPage({ students }) {
       const data = await readJson(response, "Could not load saved marks");
       if (!response.ok) throw new Error(data.error || "Could not load saved marks");
       setSavedMarks(Array.isArray(data) ? data : []);
+      const eligibleResponse = await fetch(`${API_BASE}/examinations/${encodeURIComponent(selectedExam)}/courses/${encodeURIComponent(examCourseId)}/students`, { headers: authHeaders() });
+      const eligibleData = await readJson(eligibleResponse, "Could not load eligible students");
+      setEligibleStudents(eligibleResponse.ok && Array.isArray(eligibleData.students) ? eligibleData.students : []);
     } catch (err) {
       setError(err.message);
     }
@@ -2783,8 +2787,8 @@ function ResultsManagementPage({ students }) {
               <form onSubmit={saveExamMark}>
                 <div className="student-filters">
                   <select required value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)}>
-                    <option value="">Select student</option>
-                    {students.map(student => <option key={student.student_id || student.id} value={student.student_id || student.id}>{student.name} ({student.student_id || student.id})</option>)}
+                    <option value="">{eligibleStudents.length ? "Select student" : "No eligible students"}</option>
+                    {eligibleStudents.filter(student => !["Absent", "Exempted"].includes(student.participation)).map(student => <option key={student.studentId} value={student.studentId}>{student.name} ({student.studentId}{student.sectionCode ? `, ${student.sectionCode}` : ""})</option>)}
                   </select>
                   <input type="number" min="0" max={selectedCourse.max_marks} step="0.01" required placeholder={`Enter marks (0-${selectedCourse.max_marks})`} value={marks} onChange={e => setMarks(e.target.value)} />
                   <small className="form-hint">Enter the actual marks, e.g. 6 for six marks (not 0.06).</small>

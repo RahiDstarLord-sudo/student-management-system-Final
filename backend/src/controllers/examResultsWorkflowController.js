@@ -3,6 +3,26 @@ const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 const { gradeForPercentage } = require("../utils/gradeScale");
+const { eligibleSql } = require("./examScheduleController");
+
+// Examination courses where an eligible student has neither marks nor a recorded Absent or
+// Exempted participation.
+async function findIncompleteCourses(examinationId) {
+  const [courses] = await db.promise().query(
+    `SELECT ec.id, c.course_code FROM exam_courses ec INNER JOIN courses c ON c.id = ec.course_id
+     WHERE ec.examination_id = ? ORDER BY c.course_code`,
+    [examinationId]
+  );
+  const incomplete = [];
+  for (const course of courses) {
+    const [students] = await db.promise().query(eligibleSql(), [course.id]);
+    const [marked] = await db.promise().query("SELECT student_id FROM exam_results WHERE exam_course_id = ?", [course.id]);
+    const withMarks = new Set(marked.map((row) => row.student_id));
+    const missing = students.filter((s) => !withMarks.has(s.studentId) && !["Absent", "Exempted"].includes(s.participation));
+    if (missing.length) incomplete.push({ courseCode: course.course_code, missing: missing.length });
+  }
+  return { courseCount: courses.length, incomplete };
+}
 
 function ensurePublicationTable(callback) {
   db.query(
@@ -146,6 +166,8 @@ function setExamResultsPublished(req, res) {
           });
         }
 
+        const continuePublication = () => {
+
         // Read the previous publication state before updating it.
         db.query(
           `SELECT id, is_published, published_by, published_at
@@ -214,6 +236,24 @@ function setExamResultsPublished(req, res) {
             );
           }
         );
+        };
+
+        if (!published) return continuePublication();
+        findIncompleteCourses(examinationId)
+          .then(({ incomplete }) => {
+            if (incomplete.length) {
+              return res.status(400).json({
+                error: "Every eligible student needs marks, or a recorded Absent or Exempted participation, before results are published: " +
+                  incomplete.map((item) => `${item.courseCode} (${item.missing} missing)`).join(", "),
+                incomplete,
+              });
+            }
+            return continuePublication();
+          })
+          .catch((completeErr) => {
+            console.error("Result completeness check error:", completeErr);
+            res.status(500).json({ error: "Could not validate examination results" });
+          });
       }
     );
   });
@@ -235,14 +275,14 @@ function getStudentExamHistory(req, res) {
 
     db.query(
       `SELECT e.id AS examination_id, e.name AS examination_name, e.exam_type, e.academic_year,
-              e.start_date, ec.id AS exam_course_id, c.course_code, c.course_name, c.credits,
+              DATE_FORMAT(e.start_date, '%Y-%m-%d') AS start_date, ec.id AS exam_course_id, c.course_code, c.course_name, c.credits,
               ec.max_marks, ec.pass_marks, er.marks, p.published_at
        FROM exam_result_publications p
        INNER JOIN examinations e ON e.id = p.examination_id
        INNER JOIN exam_courses ec ON ec.examination_id = e.id
        INNER JOIN courses c ON c.id = ec.course_id
        INNER JOIN exam_results er ON er.exam_course_id = ec.id
-       WHERE p.is_published = 1 AND er.student_id = ?
+       WHERE p.is_published = 1 AND er.student_id = ? AND e.status <> 'Cancelled'
        ORDER BY e.start_date DESC, e.id DESC, c.course_code ASC`,
       [studentId],
       (err, rows) => {
