@@ -505,3 +505,10 @@ Deferred: leave_requests.teacher_id, teacher_profile_requests.teacher_id, timeta
 Defect fixed: commit b30ddb5 left out backend/database/migrations/025_drop_duplicate_attendance_unique_key.sql because the .gitignore rule *duplicate* (line 62) matched its name. A fresh clone therefore had 026 without 025, and the migration runner stops on that sequence gap. .gitignore now ends with !backend/database/migrations/*.sql, so no rule can hide a migration file again; other files matching *duplicate* stay ignored. backend/tests/migrationsTracked.test.js fails if any migration file on disk is not tracked by git.
 
 Foreign keys still deferred: leave_requests.teacher_id, teacher_profile_requests.teacher_id, timetable_entries.teacher_id and exam_results.entered_by. A precheck stopped migration 027 because req.teacher is set in authMiddleware.js without reading the teachers table (it likely comes from the login token), so the source of these ids is being confirmed first.
+
+<!-- TRACKER-UPDATE-2026-11-29-N -->
+## Work Log — 2026-11-29 (migration 027: last four foreign keys)
+
+027 adds the four foreign keys deferred from 026, after confirming from the code where each id comes from: the login token's teacherId is teachers.id (authController), requireTeacher sets req.teacher.id from it (authMiddleware), and the teacher leave, profile request and timetable code store that id; every marks controller stores req.user.id. exam_results.entered_by -> users (set null), leave_requests.teacher_id -> teachers (cascade), teacher_profile_requests.teacher_id -> teachers (cascade), timetable_entries.teacher_id -> teachers (restrict, like teacher_courses). A precheck verified those six code facts and found no orphan rows before migrating. Checked in the sandbox: applies twice without error, fresh-install then migrate gives 98 foreign keys, deleting a teacher removes their leave rows and profile requests, a timetable entry with an unknown teacher is rejected. backend/tests/migration027.test.js pins the four constraints.
+
+The schema review from the baseline capture is complete: duplicate key removed (025) and all sixteen missing foreign keys added (026, 027).
