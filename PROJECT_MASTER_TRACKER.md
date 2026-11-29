@@ -433,3 +433,12 @@ Security scan (read-only, code review, not a penetration test): bcrypt with 12 r
 ## Work Log — 2026-11-29 (grade scale consolidation)
 
 The institutional grade scale existed as four copies (resultController, examResultController, examResultsWorkflowController, utils/publishedExamResults). It now lives only in backend/src/utils/gradeScale.js and the four files import it. Values and behaviour are unchanged. backend/tests/gradeScale.test.js checks the scale boundaries and fails if a controller or util declares its own GRADE_SCALE again.
+
+<!-- TRACKER-UPDATE-2026-11-29-F -->
+## Work Log — 2026-11-29 (Phase 14: authorization and session handling)
+
+Route authorization audit (behavioural, run against every router with no permissions granted): a student or teacher reaches only self-service routes (/my/*, /me/*, /student/*, /teacher/*, login, logout, change-password, message read) and shared read-only reference lists (courses, departments, semesters). No admin route is reachable without a role or permission guard. Public routes are only login and the three registration routes (rate limited). backend/tests/routeAccess.test.js now enforces this and fails if a new route is added without a guard.
+
+Session handling: the frontend handled an expired token (401) in some places and not in others (most Student Portal calls had no handling). src/services/sessionGuard.js, installed in main.jsx, now ends the session for every authenticated API call that returns 401: it clears the stored login and returns to the sign-in screen. Login and logout calls are excluded.
+
+Still not reviewed in Phase 14: per-controller input validation and audit log coverage for every write action, responsive layout check, deployment configuration.
