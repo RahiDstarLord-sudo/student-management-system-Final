@@ -462,3 +462,12 @@ Defect fixed: scripts/migrate.js used DB_PORT but backend/src/config/db.js did n
 Documentation: backend/.env.example now lists DB_PORT, PORT, NODE_ENV and FRONTEND_URL. README has a Migrations and deployment section (migration commands, environment variables, frontend build variable, release checks, known limitation).
 
 Open for production readiness: a baseline schema is not in the migration files (users, students and the tables created by backend/server.js are absent), so a new database cannot be built from migrations alone. Capturing it needs a schema-only dump of the live database (read-only, no data). Browser verification of exam, result, timetable, leave and message flows with live data, and a responsive layout check, are not done. Production readiness is not claimed.
+
+<!-- TRACKER-UPDATE-2026-11-29-I -->
+## Work Log — 2026-11-29 (Phase 15: baseline schema captured)
+
+backend/schema/baseline_schema.sql holds the full live schema (55 tables, 82 foreign keys, migrations 001-024 applied), generated read-only with SHOW CREATE TABLE, ordered so every table is created after the tables it references, with live AUTO_INCREMENT counters removed and no data. Checked on a fresh MariaDB 10.11 with foreign key checks on: it builds all 55 tables, a second run changes nothing, and the resulting schema is identical to the live one. backend/tests/baselineSchema.test.js fails if the order breaks, a table is duplicated, or anything other than CREATE TABLE is added.
+
+Not yet wired into the migration runner: placed as 025 it would run after 001-024, which already fail on an empty database, so it cannot simply be the next numbered migration. The fresh-install path (load the baseline, then record 001-024 as baseline in schema_migrations) depends on how scripts/migrate.js computes checksums and is the next step.
+
+Schema observations, not changed: attendance_records has two identical unique keys (unique_attendance_session_student, unique_student_session); leave_requests, messages, course_selection_requests, teacher_profile_requests, exam_results.student_id, users.student_id and timetable_entries.course_id/teacher_id have no foreign keys.
