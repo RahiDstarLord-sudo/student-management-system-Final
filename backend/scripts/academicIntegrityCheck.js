@@ -38,12 +38,12 @@ const CHECKS = [
     `SELECT id, student_id AS label FROM students WHERE status = 'Active' AND department_id IS NULL`],
   ["Users with a role outside admin, teacher, student",
     `SELECT id, CONCAT(email, ' (', role, ')') AS label FROM users WHERE role NOT IN ('admin', 'teacher', 'student')`],
-  ["Academic records whose code looks like test data (contains TEST)",
-    `SELECT id, CONCAT('department ', department_code) AS label FROM departments WHERE department_code LIKE '%TEST%'
-     UNION ALL SELECT id, CONCAT('program ', program_code) FROM programs WHERE program_code LIKE '%TEST%'
-     UNION ALL SELECT id, CONCAT('batch ', batch_code) FROM batches WHERE batch_code LIKE '%TEST%'
-     UNION ALL SELECT id, CONCAT('section ', section_code) FROM sections WHERE section_code LIKE '%TEST%'
-     UNION ALL SELECT id, CONCAT('room ', room_code) FROM rooms WHERE room_code LIKE '%TEST%'
+  ["Active academic records whose code looks like test data (contains TEST)",
+    `SELECT id, CONCAT('department ', department_code) AS label FROM departments WHERE department_code LIKE '%TEST%' AND status = 'Active'
+     UNION ALL SELECT id, CONCAT('program ', program_code) FROM programs WHERE program_code LIKE '%TEST%' AND status = 'Active'
+     UNION ALL SELECT id, CONCAT('batch ', batch_code) FROM batches WHERE batch_code LIKE '%TEST%' AND status = 'Active'
+     UNION ALL SELECT id, CONCAT('section ', section_code) FROM sections WHERE section_code LIKE '%TEST%' AND status = 'Active'
+     UNION ALL SELECT id, CONCAT('room ', room_code) FROM rooms WHERE room_code LIKE '%TEST%' AND status = 'Active'
      UNION ALL SELECT id, CONCAT('course ', course_code) FROM courses WHERE course_code LIKE '%TEST%'`],
 ];
 

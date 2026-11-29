@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "./services/apiConfig";
 import "./AdminModules.css";
+import { formSelectOptions, semesterLabel } from "./academicStructureOptions.mjs";
 
 const RESOURCE_CONFIG = {
   departments: {
@@ -445,7 +446,7 @@ export default function AcademicStructurePage() {
     if (source === "semesters") {
       return lookups.semesters.map((item) => ({
         value: item.id,
-        label: item.semester_name || `Semester ${item.semester_number || item.id}`,
+        label: semesterLabel(item, lookups.departments),
       }));
     }
     if (source === "programs") {
@@ -601,7 +602,22 @@ export default function AcademicStructurePage() {
       } else if (field.type === "roomType") {
         options = ["classroom", "laboratory", "auditorium", "online", "other"].map((value) => ({ value, label: value }));
       } else {
-        options = relationOptions(field.source);
+        const labels = new Map(relationOptions(field.source).map((option) => [String(option.value), option.label]));
+        options = formSelectOptions({
+          source: field.source,
+          fieldName: field.name,
+          form,
+          resource: activeResource,
+          lists: {
+            faculties: lookups.faculties,
+            departments: lookups.departments,
+            academicYears: lookups.academicYears,
+            semesters: lookups.semesters,
+            programs: records.programs || [],
+            batches: records.batches || [],
+          },
+          labelFor: (item) => labels.get(String(item.id)) || String(item.id),
+        });
       }
 
       return (

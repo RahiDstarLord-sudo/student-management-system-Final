@@ -298,6 +298,7 @@ NEXT ACTION:
 Review the live npm run db:check:academic output, then migration 028 (role ENUM) and any approved data fixes, then the Phase 2 UI check, then Phase 3 (student admission workflow).
 
 REQUIRED APPROVALS:
+- Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
 - Each migration is explained before it runs; it runs only through npm run db:migrate after a read-only precheck.
 - Explicit approval before deleting or changing existing records.
 
@@ -542,3 +543,16 @@ Migration 028: users.role ENUM('admin','student','teacher'). Precheck: no user h
 Defect fixed (root cause of the 2 live course rows): POST and PUT /api/courses accepted a semester of another department. backend/src/controllers/courseController.js now checks that the semester belongs to the course's department and that a semester is not set without a department. Sandbox HTTP: other department 400, no department 400, matching 201/200. backend/tests/courseContext.test.js.
 
 Phase 3 student and teacher admission, sandbox HTTP against backend/app.js: admin issues IDs (401 without login); public options; verify with wrong code and revoked ID rejected; submit rejects short password, course of another department and a reused code; login refused before approval (403); approval rejects a semester that does not match the course and a second approval (409); approval creates the enrollment and course selection; the student logs in, reads /me and the own timetable, cannot read admin lists (403); section allocation accepts a valid section and rejects a missing one; rejection suspends the account; teacher registration, approval with course assignment, login and own profile; teacher cannot issue IDs (403). Registration submit is rate limited to 5 attempts per 15 minutes per IP (observed 429).
+
+<!-- TRACKER-UPDATE-2026-11-29-R -->
+## Work Log — 2026-11-29 (Phase 2 completion: data fix prepared, dependent dropdowns)
+
+Plan alignment note: Phase 3 admission was tested (work log Q) before Phase 2 was finished, and migration 028 was explained and applied in the same step. From here Phase 2 is finished first, and data or schema changes are dry-run, then applied after approval.
+
+Live detail report (read-only): the only faculty is FAC-ENG-TEST "Faculty of Engineering (TEST)"; the 16 departments without a faculty include TE and TEXT, both named Textile Engineering (TE unused); ENG-101 (English) sits in CSE semester 1 and EEE-201 in CSE semester 2, both selected by students and EEE-201 used by an examination; the five TEST-label records have no enrollments, assignments or timetable entries.
+
+Prepared, not applied: backend/scripts/academicDataFix.js (npm run db:fix:academic). Dry run by default (changes made in a transaction, printed, rolled back); --apply commits. Proposed: rename FAC-ENG-TEST to FENG Faculty of Engineering; add FBUS Faculty of Business, FAH Faculty of Arts and Humanities, FSCI Faculty of Science; assign the 16 departments (engineering and computing to FENG, BBA to FBUS, ENG to FAH, MATH and PHY to FSCI); set the unused duplicate TE Inactive; give ENG-101 and EEE-201 the department of the semester they are offered in (CSE), as registration approval requires; set the five TEST records Inactive (not deleted). Every step checks the current value first and stops with no change if a record differs; every change writes an audit entry. Sandbox, on data shaped like the live report: dry run leaves the database unchanged, apply leaves 0 integrity findings, a second apply changes nothing, and a changed record stops the run with nothing kept. backend/tests/academicDataFix.test.js.
+
+npm run db:check:academic now reports only active TEST-label records, so deactivated test records are kept as history without being reported.
+
+Defect fixed (Phase 2 dependent data): the Academic Structure form selects listed inactive records, and the Section form listed every department's semesters, each labelled only Semester N. src/academicStructureOptions.mjs now offers active records (plus the value a record already holds), limits the Section form's semesters to the department of the selected batch's program, and labels semesters with their department code (for example CSE - Semester 1). backend/tests/academicStructureOptions.test.js; frontend build passes.

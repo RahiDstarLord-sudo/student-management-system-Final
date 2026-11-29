@@ -8,7 +8,8 @@
     "db:migrate:status": "node scripts/migrate.js status",
     "db:migrate:baseline": "node scripts/migrate.js baseline-existing",
     "db:migrate": "node scripts/migrate.js migrate",
-    "db:check:academic": "node scripts/academicIntegrityCheck.js"
+    "db:check:academic": "node scripts/academicIntegrityCheck.js",
+    "db:fix:academic": "node scripts/academicDataFix.js"
   },
   "keywords": [],
   "author": "",
