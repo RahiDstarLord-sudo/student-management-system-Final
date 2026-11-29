@@ -787,9 +787,9 @@ function getMyTeacherCourses(req, res) {
   );
 }
 
-function getMyTeacherStudents(req, res) {
-  db.query(
-    `SELECT DISTINCT
+// Active students of the teacher's active course assignments, limited to the assignment's
+// section when it has one, as the attendance roster is (one parameter: teachers.id).
+const MY_STUDENTS_SQL = `SELECT DISTINCT
        s.student_id AS studentId,
        s.name,
        s.email,
@@ -807,11 +807,16 @@ function getMyTeacherStudents(req, res) {
       AND se.academic_year_id = cs.academic_year_id
       AND se.semester_id = cs.semester_id
       AND se.status = 'Active'
+      AND (tc.section_id IS NULL OR se.section_id = tc.section_id)
      INNER JOIN students s
        ON s.student_id = cs.student_id
      WHERE tc.teacher_id = ?
        AND tc.status = 'Active'
-       AND s.status = 'Active'
+       AND s.status = 'Active'`;
+
+function getMyTeacherStudents(req, res) {
+  db.query(
+    `${MY_STUDENTS_SQL}
      ORDER BY s.name ASC`,
     [req.teacher.id],
     (err, rows) => {
@@ -1173,5 +1178,6 @@ module.exports = {
   reviewTeacherProfileRequest,
   getMyTeacherCourses,
   getMyTeacherStudents,
+  MY_STUDENTS_SQL,
   getMyTeacherTimetable,
 };

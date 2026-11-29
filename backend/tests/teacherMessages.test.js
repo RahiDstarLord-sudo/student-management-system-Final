@@ -53,8 +53,8 @@ test("teacher inbox only reads messages addressed to the signed-in user", () => 
   withDb((s, p, cb) => cb(null, [{ id: 1, subject: "S", body: "B", is_read: 0, created_at: "x", sender_email: "a@b" }]), (calls) => {
     const res = createRes();
     getMyTeacherMessages({ user: { id: 70 } }, res);
-    assert.deepEqual(calls[0].params, [70]);
-    assert.match(calls[0].sql, /m\.recipient_id = \?/);
+    assert.deepEqual(calls[0].params, [70, 70, 70]);
+    assert.match(calls[0].sql, /WHERE m\.recipient_id = \? OR m\.sender_id = \?/);
     assert.equal(res.body[0].is_read, false);
   });
 });

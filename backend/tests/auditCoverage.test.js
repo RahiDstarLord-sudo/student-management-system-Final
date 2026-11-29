@@ -31,6 +31,8 @@ const AUDITED = [
   ["studentCourseSelectionController.js", "rejectCourseSelectionRequest"],
   ["studentSectionAllocationController.js", "updateAllocation"],
   ["noticeController.js", "createNotice"],
+  ["messageController.js", "deliver"],
+  ["messageController.js", "deleteMessage"],
   ["noticeController.js", "updateNotice"],
   ["noticeController.js", "publishNotice"],
   ["noticeController.js", "archiveNotice"],

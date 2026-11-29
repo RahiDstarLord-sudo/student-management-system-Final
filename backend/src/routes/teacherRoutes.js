@@ -26,7 +26,7 @@ const {
   saveMyExamMark,
 } = require("../controllers/teacherMarksController");
 
-const { getMyTeacherMessages } = require("../controllers/teacherMessageController");
+const { getMyTeacherMessages, sendTeacherMessage } = require("../controllers/teacherMessageController");
 const { saveParticipationAsTeacher } = require("../controllers/examScheduleController");
 const { submitAsTeacher } = require("../controllers/resultApprovalController");
 const {
@@ -54,6 +54,7 @@ router.get("/me/courses", requireAuth, requireTeacher, getMyTeacherCourses);
 router.get("/me/students", requireAuth, requireTeacher, getMyTeacherStudents);
 router.get("/me/timetable", requireAuth, requireTeacher, getMyTeacherTimetable);
 router.get("/me/messages", requireAuth, requireTeacher, getMyTeacherMessages);
+router.post("/me/messages", requireAuth, requireTeacher, sendTeacherMessage);
 router.get("/me/leaves", requireAuth, requireTeacher, getMyTeacherLeaves);
 router.post("/me/leaves", requireAuth, requireTeacher, createTeacherLeave);
 router.delete("/me/leaves/:id", requireAuth, requireTeacher, cancelMyTeacherLeave);

@@ -1893,6 +1893,9 @@ function NoticesTab() {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [announcementError, setAnnouncementError] = useState("");
+  const [replyId, setReplyId] = useState(null);
+  const [replyText, setReplyText] = useState("");
+  const [replyBusy, setReplyBusy] = useState(false);
 
   const loadAnnouncements = useCallback(async () => {
     setLoading(true);
@@ -1912,7 +1915,7 @@ function NoticesTab() {
   }, [loadAnnouncements]);
 
   async function openAnnouncement(message) {
-    if (message.is_read) return;
+    if (message.is_read || message.is_sent) return;
     try {
       await api(`/api/messages/${message.id}/read`, { method: "PUT" });
       setAnnouncements((current) => current.map((item) => item.id === message.id ? { ...item, is_read: true } : item));
@@ -1921,7 +1924,23 @@ function NoticesTab() {
     }
   }
 
-  const unreadCount = announcements.filter((item) => !item.is_read).length;
+  const unreadCount = announcements.filter((item) => !item.is_read && !item.is_sent).length;
+
+  async function sendReply(event, message) {
+    event.preventDefault();
+    setReplyBusy(true);
+    setAnnouncementError("");
+    try {
+      await api(`/api/messages/${message.id}/reply`, { method: "POST", body: JSON.stringify({ body: replyText }) });
+      setReplyId(null);
+      setReplyText("");
+      await loadAnnouncements();
+    } catch (error) {
+      setAnnouncementError(error.message || "Could not send the reply.");
+    } finally {
+      setReplyBusy(false);
+    }
+  }
 
   return (
     <>
@@ -1938,7 +1957,7 @@ function NoticesTab() {
       <section className="sp-card">
         <div className="sp-card-head">
           <div>
-            <h3>From university administration</h3>
+            <h3>Messages</h3>
             <p className="sp-muted">{unreadCount} unread message{unreadCount === 1 ? "" : "s"}</p>
           </div>
           <button type="button" className="sp-link" onClick={loadAnnouncements} disabled={loading}>Refresh</button>
@@ -1951,13 +1970,24 @@ function NoticesTab() {
             {announcements.map((message) => (
               <li key={message.id}>
                 <button type="button" className="sp-notice-row" onClick={() => openAnnouncement(message)} aria-label={`Mark ${message.subject || "message"} as read`}>
-                  <span className={`sp-unread ${message.is_read ? "sp-unread-off" : ""}`} aria-hidden="true" />
+                  <span className={`sp-unread ${message.is_read || message.is_sent ? "sp-unread-off" : ""}`} aria-hidden="true" />
                   <div className="sp-notice-text">
                     <strong>{message.subject}</strong>
-                    <span>{message.sender_email || "University administration"} Â· {message.created_at ? new Date(message.created_at).toLocaleDateString() : "Date unavailable"}</span>
+                    <span>{message.is_sent ? `You to ${message.recipient_email || "-"}` : (message.sender_email || "University administration")} · {message.created_at ? new Date(message.created_at).toLocaleDateString() : "Date unavailable"}</span>
                     <p className="sp-notice-body">{message.body}</p>
                   </div>
                 </button>
+                {!message.is_sent && (replyId === message.id ? (
+                  <form className="sp-form" onSubmit={(event) => sendReply(event, message)}>
+                    <textarea required maxLength={10000} rows={3} value={replyText} onChange={(event) => setReplyText(event.target.value)} aria-label="Reply" />
+                    <div className="sp-actions">
+                      <button className="button button-primary" type="submit" disabled={replyBusy}>{replyBusy ? "Sending..." : "Send reply"}</button>
+                      <button className="button button-outline" type="button" onClick={() => setReplyId(null)}>Cancel</button>
+                    </div>
+                  </form>
+                ) : (
+                  <button type="button" className="sp-link" onClick={() => { setReplyId(message.id); setReplyText(""); }}>Reply</button>
+                ))}
               </li>
             ))}
           </ul>
