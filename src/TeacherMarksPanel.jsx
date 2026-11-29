@@ -90,7 +90,21 @@ export default function TeacherMarksPanel() {
   }
 
   const selected = examCourses.find((item) => String(item.examCourseId) === String(selectedId));
-  const locked = Boolean(detail && detail.published);
+  const resultStatus = detail ? detail.resultStatus || "Draft" : "Draft";
+  const locked = Boolean(detail && (detail.published || ["Submitted", "Approved"].includes(resultStatus)));
+
+  async function submitResults() {
+    if (!window.confirm("Submit these results for approval? Marks are locked until an administrator returns them.")) return;
+    setError("");
+    setMessage("");
+    try {
+      await request(`/teachers/me/exam-courses/${selectedId}/submit`, { method: "POST" });
+      setMessage("Results submitted for approval.");
+      await loadStudents(selectedId);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   return (
     <section className="teacher-panel" id="teacher-marks">
@@ -128,8 +142,14 @@ export default function TeacherMarksPanel() {
           {selected && (
             <p>
               Maximum marks: {selected.maxMarks} · Pass marks: {selected.passMarks}
-              {locked ? " · Results are published, marks are locked" : ""}
+              {detail && detail.published ? " · Results are published, marks are locked" : ""}
+              {detail && !detail.published ? ` · Status: ${resultStatus}` : ""}
+              {detail && detail.resultNote && resultStatus === "Returned" ? ` · Returned: ${detail.resultNote}` : ""}
             </p>
+          )}
+
+          {detail && !detail.published && (resultStatus === "Draft" || resultStatus === "Returned") && detail.students.length > 0 && (
+            <button type="button" onClick={submitResults}>Submit results for approval</button>
           )}
 
           {detail && (detail.students.length === 0 ? (

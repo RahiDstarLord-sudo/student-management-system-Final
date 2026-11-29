@@ -52,10 +52,12 @@ function saveExamCourseMark(req, res) {
   }
 
   db.query(
-    `SELECT ec.id, ec.max_marks, e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published
+    `SELECT ec.id, ec.max_marks, e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published,
+            COALESCE(ra.status, 'Draft') AS result_status
      FROM exam_courses ec
      INNER JOIN examinations e ON e.id = ec.examination_id
      LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+     LEFT JOIN exam_result_approvals ra ON ra.exam_course_id = ec.id
      WHERE ec.id = ?`,
     [examCourseId],
     (courseErr, courses) => {
@@ -63,6 +65,9 @@ function saveExamCourseMark(req, res) {
       if (!courses.length) return res.status(404).json({ error: "Examination course not found" });
       if (courses[0].exam_status === "Cancelled") return res.status(409).json({ error: "This examination is cancelled" });
       if (Number(courses[0].is_published) === 1) return res.status(409).json({ error: "Results are published; unpublish them before changing marks" });
+      if (["Submitted", "Approved"].includes(courses[0].result_status)) {
+        return res.status(409).json({ error: `These results are ${courses[0].result_status.toLowerCase()}; return them before changing marks` });
+      }
       if (marks > Number(courses[0].max_marks)) return res.status(400).json({ error: `Marks cannot exceed ${courses[0].max_marks}` });
 
       db.query(

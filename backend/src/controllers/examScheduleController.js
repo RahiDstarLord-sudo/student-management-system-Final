@@ -55,11 +55,13 @@ async function loadExamCourse(conn, examCourseId) {
   const [rows] = await conn.query(
     `SELECT ec.id, ec.examination_id, ec.course_id, c.course_code, e.status AS exam_status, e.semester_id,
             e.academic_year_id, DATE_FORMAT(e.start_date, '%Y-%m-%d') AS start_date,
-            DATE_FORMAT(e.end_date, '%Y-%m-%d') AS end_date, COALESCE(p.is_published, 0) AS is_published
+            DATE_FORMAT(e.end_date, '%Y-%m-%d') AS end_date, COALESCE(p.is_published, 0) AS is_published,
+            COALESCE(ra.status, 'Draft') AS result_status
      FROM exam_courses ec
      INNER JOIN examinations e ON e.id = ec.examination_id
      INNER JOIN courses c ON c.id = ec.course_id
      LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+     LEFT JOIN exam_result_approvals ra ON ra.exam_course_id = ec.id
      WHERE ec.id = ? LIMIT 1`,
     [examCourseId]
   );
@@ -289,6 +291,9 @@ async function saveParticipation(req, res, { examCourseId, teacherId }) {
     if (!course) return res.status(404).json({ error: "Examination course not found" });
     if (course.exam_status === "Cancelled") return res.status(409).json({ error: "This examination is cancelled" });
     if (Number(course.is_published) === 1) return res.status(409).json({ error: "Results are published; participation can no longer change" });
+    if (["Submitted", "Approved"].includes(course.result_status)) {
+      return res.status(409).json({ error: `These results are ${course.result_status.toLowerCase()}; participation can change after they are returned` });
+    }
     if (localToday() < course.start_date) return res.status(409).json({ error: `Participation is recorded from the first examination day (${course.start_date}).` });
 
     const [eligible] = await conn.query(

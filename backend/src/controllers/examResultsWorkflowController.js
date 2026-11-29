@@ -4,6 +4,7 @@ const { writeAuditLog } = require("../utils/auditLogger");
 
 const { gradeForPercentage } = require("../utils/gradeScale");
 const { eligibleSql } = require("./examScheduleController");
+const { findUnapprovedCourses } = require("./resultApprovalController");
 
 // Examination courses where an eligible student has neither marks nor a recorded Absent or
 // Exempted participation.
@@ -248,7 +249,16 @@ function setExamResultsPublished(req, res) {
                 incomplete,
               });
             }
-            return continuePublication();
+            return findUnapprovedCourses(examinationId).then((unapproved) => {
+              if (unapproved.length) {
+                return res.status(400).json({
+                  error: "Every course must be approved before results are published: " +
+                    unapproved.map((item) => `${item.course_code} (${item.status})`).join(", "),
+                  unapproved,
+                });
+              }
+              return continuePublication();
+            });
           })
           .catch((completeErr) => {
             console.error("Result completeness check error:", completeErr);

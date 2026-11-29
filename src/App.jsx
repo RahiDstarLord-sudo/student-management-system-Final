@@ -13,6 +13,7 @@ import AcademicStructurePage from "./AcademicStructurePage";
 import TeacherProfileApprovalsPage from "./TeacherProfileApprovalsPage";
 import TeacherAvailabilityPage from "./TeacherAvailabilityPage";
 import AttendanceReportsPage from "./AttendanceReportsPage";
+import ResultApprovalsPanel from "./ResultApprovalsPanel";
 
 /* =========================================================
    01. API CONFIGURATION & AUTHENTICATION
@@ -2805,6 +2806,7 @@ function ResultsManagementPage({ students }) {
               {savedMarks.length ? savedMarks.map(row => <tr key={row.id}><td>{row.student_id}</td><td>{row.student_name}</td><td>{Number(row.marks).toFixed(2)} / {Number(selectedCourse.max_marks).toFixed(2)}</td><td>{Number(row.marks) >= Number(selectedCourse.pass_marks) ? "Pass" : "Fail"}</td></tr>) : <tr><td colSpan="4">No marks entered for this course yet.</td></tr>}
             </tbody></table></div>
           </>}
+          <ResultApprovalsPanel examinationId={selectedExam} published={resultsPublished} onChange={loadResultSummary} />
           <div className="section-heading" style={{ marginTop: 28 }}>
             <div><h2>Grade calculation &amp; result publication</h2><p>Grades are calculated from each course percentage using the college grade scale.</p></div>
             <button type="button" className="button button-primary" onClick={toggleResultPublication} disabled={!selectedExam || summaryLoading || !resultSummary.length}>

@@ -67,9 +67,11 @@ function saveExamCourseResults(req, res) {
   }
 
   db.query(
-    `SELECT ec.id, ec.examination_id, ec.course_id, ec.max_marks, e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published
+    `SELECT ec.id, ec.examination_id, ec.course_id, ec.max_marks, e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published,
+            COALESCE(ra.status, 'Draft') AS result_status
      FROM exam_courses ec INNER JOIN examinations e ON e.id = ec.examination_id
      LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+     LEFT JOIN exam_result_approvals ra ON ra.exam_course_id = ec.id
      WHERE ec.id = ? LIMIT 1`,
     [examCourseId],
     (err, rows) => {
@@ -89,6 +91,9 @@ function saveExamCourseResults(req, res) {
       if (rows[0].exam_status === "Cancelled") return res.status(409).json({ error: "This examination is cancelled" });
       if (Number(rows[0].is_published) === 1) {
         return res.status(409).json({ error: "Results are published; unpublish them before changing marks" });
+      }
+      if (["Submitted", "Approved"].includes(rows[0].result_status)) {
+        return res.status(409).json({ error: `These results are ${rows[0].result_status.toLowerCase()}; return them before changing marks` });
       }
       const maxMarks = Number(rows[0].max_marks);
       const clean = [];

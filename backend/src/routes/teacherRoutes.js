@@ -28,6 +28,7 @@ const {
 
 const { getMyTeacherMessages } = require("../controllers/teacherMessageController");
 const { saveParticipationAsTeacher } = require("../controllers/examScheduleController");
+const { submitAsTeacher } = require("../controllers/resultApprovalController");
 const {
   getMyTeacherLeaves,
   createTeacherLeave,
@@ -60,6 +61,7 @@ router.get("/me/exam-courses", requireAuth, requireTeacher, getMyExamCourses);
 router.get("/me/exam-courses/:examCourseId/students", requireAuth, requireTeacher, getMyExamCourseStudents);
 router.put("/me/exam-courses/:examCourseId/marks", requireAuth, requireTeacher, saveMyExamMark);
 router.put("/me/exam-courses/:examCourseId/participation", requireAuth, requireTeacher, saveParticipationAsTeacher);
+router.post("/me/exam-courses/:examCourseId/submit", requireAuth, requireTeacher, submitAsTeacher);
 
 // Teacher course assignment management
 router.get(

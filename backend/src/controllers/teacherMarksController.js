@@ -6,10 +6,12 @@ const { writeAuditLog } = require("../utils/auditLogger");
 const OWNED_EXAM_COURSE_SQL = `
   SELECT ec.id AS exam_course_id, ec.course_id, ec.max_marks, ec.examination_id,
          e.academic_year_id, e.semester_id,
-         e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published
+         e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published,
+         COALESCE(ra.status, 'Draft') AS result_status, ra.review_note
   FROM exam_courses ec
   INNER JOIN examinations e ON e.id = ec.examination_id
   LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+  LEFT JOIN exam_result_approvals ra ON ra.exam_course_id = ec.id
   WHERE ec.id = ?
     AND EXISTS (
       SELECT 1 FROM teacher_courses tc
@@ -34,11 +36,13 @@ function getMyExamCourses(req, res) {
             DATE_FORMAT(e.start_date, '%Y-%m-%d') AS start_date,
             DATE_FORMAT(e.end_date, '%Y-%m-%d') AS end_date,
             c.course_code, c.course_name, ec.max_marks, ec.pass_marks,
-            COALESCE(p.is_published, 0) AS is_published
+            COALESCE(p.is_published, 0) AS is_published,
+            COALESCE(ra.status, 'Draft') AS result_status, ra.review_note
      FROM exam_courses ec
      INNER JOIN examinations e ON e.id = ec.examination_id
      INNER JOIN courses c ON c.id = ec.course_id
      LEFT JOIN exam_result_publications p ON p.examination_id = e.id
+     LEFT JOIN exam_result_approvals ra ON ra.exam_course_id = ec.id
      WHERE e.status <> 'Cancelled'
        AND EXISTS (
          SELECT 1 FROM teacher_courses tc
@@ -70,6 +74,8 @@ function getMyExamCourses(req, res) {
           maxMarks: Number(row.max_marks),
           passMarks: Number(row.pass_marks),
           published: Boolean(Number(row.is_published)),
+          resultStatus: row.result_status || "Draft",
+          resultNote: row.review_note || null,
         }))
       );
     }
@@ -129,6 +135,8 @@ function getMyExamCourseStudents(req, res) {
         return res.json({
           maxMarks: Number(owned[0].max_marks),
           published: Boolean(Number(owned[0].is_published)),
+          resultStatus: owned[0].result_status || "Draft",
+          resultNote: owned[0].review_note || null,
           students: rows.map((row) => ({
             studentId: row.student_id,
             name: row.name,
@@ -168,6 +176,12 @@ function saveMyExamMark(req, res) {
 
     if (Number(examCourse.is_published) === 1) {
       return res.status(409).json({ error: "Results are published; marks can no longer be changed" });
+    }
+
+    if (["Submitted", "Approved"].includes(examCourse.result_status)) {
+      return res.status(409).json({ error: examCourse.result_status === "Approved"
+        ? "These results are approved; an administrator must return them before marks change."
+        : "These results are submitted for approval; they can change after an administrator returns them." });
     }
 
     if (marks > Number(examCourse.max_marks)) {

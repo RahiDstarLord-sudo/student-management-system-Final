@@ -81,7 +81,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | EXAM-01 | Examination CRUD | Implemented (academic year and semester, dates in the year, safe delete) | Admin page exists | Migration 007 | Sandbox HTTP | examinationScope.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | EXAM-02 | Exam course/component setup | Implemented (course of the exam's semester) | Admin page exists | Migration 007 | Sandbox HTTP | examinationScope.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after publication) | Present in app | Existing schema | Sandbox HTTP | resultsRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| EXAM-04 | Result calculation/publication | Implemented | Present in app | Migration 014 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| EXAM-04 | Result calculation/publication | Implemented (approval per course before publication) | Result approval panel | Migrations 014, 030 | Sandbox HTTP | resultApproval.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | FEE-01 | Fee/invoice management | Implemented | Present in app | Migration 008 | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | LEAVE-01 | Student leave workflow | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | MSG-01 | Message/communication workflow | Implemented | Admin UI exists | Migration 009 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
@@ -198,7 +198,7 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–029, sequential, 29 SQL files; 001–028 applied on the live database (2026-11-29), 029 applied with the Phase 8 block after approval. Next new migration must be 030. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
+Current source inventory: 001–030, sequential, 30 SQL files; 001–029 applied on the live database (2026-11-29), 030 applied with the Phase 9 approval block after approval. Next new migration must be 031. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
 Migration 025: drops the duplicate attendance unique key. 026 and 027: sixteen missing foreign keys after read-only orphan scans.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
@@ -680,3 +680,18 @@ Fixed: backend/src/controllers/examMarksController.js and examResultController.j
 Sandbox HTTP after the change, 13 checks: marks for a student of another course 409, marks 40/50 200, publication with one student missing 400 (CSE-101, 1 missing), Absent recorded, marks for the absent student 409, publication 200, marks after publication 409 on both routes, roster lists the eligible students with participation, the student sees OLD-101 with its name and CSE-101 at 80 percent A+ 5.0, the history date is 2026-11-25. backend/tests/resultsRules.test.js; frontend build passes.
 
 Open decision (institutional rule, not invented): when a course has several published examinations in one semester (for example Midterm and Final), each counts as a separate graded course in the GPA today. Combining them needs the institution's weighting.
+
+<!-- TRACKER-UPDATE-2026-11-29-AC -->
+## Work Log — 2026-11-29 (Phase 9: result approval; migration 030)
+
+Before this change results went from marks entry straight to publication; there was no approval step.
+
+Migration 030 (backend/database/migrations/030_exam_result_approvals.sql), additive: new table exam_result_approvals (one row per examination course: Submitted, Approved or Returned, submitter and time, reviewer and time, review note). A course without a row is Draft. No existing table or row changes. Sandbox: applies after 029, a second run has nothing to do. The block applies it on the live database only after APPLY is typed.
+
+New backend/src/controllers/resultApprovalController.js. A teacher of the course (POST /api/teachers/me/exam-courses/:examCourseId/submit) or the administrator (POST /api/exam-results/approvals/:examCourseId/submit, results.manage) submits a course when every eligible student has marks or a recorded Absent or Exempted participation. The administrator approves submitted results (POST .../approve, results.publish) or returns submitted or approved results with a note of 5 to 500 characters (POST .../return, results.publish); nothing changes after publication. GET /api/exam-results/approvals?examinationId lists each course with its status, note and eligible, marked and missing counts. While a course is Submitted or Approved, marks (teacher, administrator and the second marks route) and participation are refused (409). Publication needs every course Approved and names the courses still Draft, Submitted or Returned. Each step writes an audit entry (EXAM_RESULTS_SUBMITTED, _APPROVED, _RETURNED); backend/tests/auditCoverage.test.js covers them.
+
+New src/ResultApprovalsPanel.jsx on the Results page (Submit, Approve, Return with a note). src/TeacherMarksPanel.jsx shows the status and the return note and has Submit results for approval; marks are locked while submitted or approved.
+
+Sandbox HTTP (migrations 029 and 030 applied), 21 checks: submission with a student missing 400; publication before approval 400; submission 200, again 409; marks by the teacher and the administrator and participation while submitted 409; publication while submitted 400 (CSE-101 Submitted); the teacher cannot approve 403; return without a note 400, with a note 200 and the teacher sees Returned and the note; the teacher corrects marks; approving a returned course 409; resubmission and approval 200, approving again 409; the list shows CSE-101 Approved 2 eligible, 2 marked, 0 missing; publication 200; return after publication 409; the student sees 45/50 A+ 5.0; the audit trail is submitted, returned, submitted, approved, published. backend/tests/resultApproval.test.js; frontend build passes.
+
+Phase 9 status: marks entry, components table (exam_components exists, not used by any screen), grading rules and grade calculation from the existing institutional scale, GPA and CGPA as the credit-weighted average of points, approval, publication, student result portal with semester GPA, CGPA and a printable transcript, result history and the administrator marksheet are in place. Open: the institutional rule for combining several examinations of one course in a semester (work log AB).
