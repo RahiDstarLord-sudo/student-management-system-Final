@@ -69,9 +69,9 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | STUD-03 | Registration submission | Verified in sandbox | Implemented | Student/user/profile tables | Sandbox HTTP: submit, reused code, short password, course of another department | Invalid input covered | TESTING |
 | STUD-04 | Registration approval/rejection | Verified in sandbox | Admin page exists | Existing schema | Sandbox HTTP: approve, wrong semester, approve twice, reject, login refused before approval | Approval transaction tests | TESTING |
 | STUD-05 | Student CRUD/profile | Implemented | Admin/student portal | Existing schema | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
-| STUD-06 | Student course selection | Implemented | Present in app | Migration 020 | Partial | courseSelectionRequests.test.js | IMPLEMENTED — NOT TESTED |
+| STUD-06 | Student course selection | Verified in sandbox | StudentPortal | Migration 020 | Sandbox HTTP: offered courses per semester, wrong department/semester 400, duplicate pending 409, already selected courses skipped | courseSelectionRequests, courseSelectionDuplicates tests | TESTING |
 | STUD-07 | Student section allocation | Implemented | Academic Structure page | student_enrollments.section_id | Partial | Input validation tests (2026-11-29) | IMPLEMENTED — NOT TESTED |
-| STUD-08 | Admin course selection requests | Implemented | CourseRequestsPage | Migration 020 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| STUD-08 | Admin course selection requests | Verified in sandbox | CourseRequestsPage (reason prompt on reject) | Migration 020 | Sandbox HTTP: approve creates selections and enrollment, second review 409, reject stores the reason | courseSelectionDuplicates.test.js | TESTING |
 | TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Partial | Auth route tested | IMPLEMENTED — NOT TESTED |
 | TEACH-02 | Teacher profile approval | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TEACH-03 | Teacher course assignment | Implemented | Page exists | Migration 017 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
@@ -556,3 +556,14 @@ Prepared, not applied: backend/scripts/academicDataFix.js (npm run db:fix:academ
 npm run db:check:academic now reports only active TEST-label records, so deactivated test records are kept as history without being reported.
 
 Defect fixed (Phase 2 dependent data): the Academic Structure form selects listed inactive records, and the Section form listed every department's semesters, each labelled only Semester N. src/academicStructureOptions.mjs now offers active records (plus the value a record already holds), limits the Section form's semesters to the department of the selected batch's program, and labels semesters with their department code (for example CSE - Semester 1). backend/tests/academicStructureOptions.test.js; frontend build passes.
+
+<!-- TRACKER-UPDATE-2026-11-29-S -->
+## Work Log — 2026-11-29 (Phase 4: course selection and enrollment)
+
+Sandbox HTTP against backend/app.js (fresh-install database, admin, CSE and EEE departments, two CSE semesters, courses per semester, student registered and approved): the student sees only the own department's active semesters with their courses; requests with another department's course, another semester's course, another department's semester or no course are 400; a second pending request for the same semester is 409; students cannot open the admin list (403); approval creates the course selections and the active enrollment, and a second review is 409 (approve) or 404 (reject); unknown request 404.
+
+Defect fixed: a request could include courses the student had already selected this academic year (registration approval selects the registration course, and the portal re-sends the ticked courses), so the same course was requested and approved again. Already selected courses are now left out of the request; a request with only already selected courses is 409. The portal flow is unchanged.
+
+Defect fixed: rejecting a request kept no reason, so the student only saw a generic message. The admin page now asks for an optional reason (at most 500 characters, validated by the API), it is stored in course_selection_requests.remarks and the audit entry, and the student portal shows it under the rejection notice.
+
+backend/tests/courseSelectionDuplicates.test.js. Not established by the plan's data yet: course capacity and prerequisite rules (no capacity or prerequisite columns exist for courses).

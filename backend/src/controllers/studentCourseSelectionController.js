@@ -87,7 +87,7 @@ async function getCourseSelectionData(req, res) {
     );
 
     const [requestRows] = await db.promise().query(
-      `SELECT id, semester_id, status, created_at
+      `SELECT id, semester_id, status, remarks, created_at
        FROM course_selection_requests
        WHERE student_id = ?
          AND academic_year_id = ?
@@ -156,6 +156,10 @@ async function getCourseSelectionData(req, res) {
 
           requestId: latestRequest
             ? latestRequest.id
+            : null,
+
+          requestRemarks: latestRequest?.status === "Rejected"
+            ? latestRequest.remarks || null
             : null,
 
           pendingCourseIds: latestRequest?.status === "Pending"
@@ -298,6 +302,27 @@ async function saveCourseSelection(req, res) {
       });
     }
 
+    const [alreadySelected] = await conn.query(
+      `SELECT cs.course_id
+       FROM course_selections cs
+       WHERE cs.student_id = ?
+         AND cs.academic_year_id = ?
+         AND cs.selection_status = 'Selected'
+         AND cs.course_id IN (${placeholders})`,
+      [req.user.studentId, yearId, ...normalizedIds]
+    );
+
+    // Courses already selected this academic year are not requested again; only new ones are.
+    const alreadySelectedIds = new Set(alreadySelected.map((row) => Number(row.course_id)));
+    const newCourseIds = normalizedIds.filter((courseId) => !alreadySelectedIds.has(courseId));
+
+    if (!newCourseIds.length) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: "These courses are already selected for this academic year. Choose at least one new course.",
+      });
+    }
+
     const [requestResult] = await conn.query(
       `INSERT INTO course_selection_requests
        (student_id, academic_year_id, semester_id, status)
@@ -305,11 +330,11 @@ async function saveCourseSelection(req, res) {
       [req.user.studentId, yearId, semesterId]
     );
 
-    const values = normalizedIds
+    const values = newCourseIds
       .map(() => "(?, ?)")
       .join(",");
 
-    const params = normalizedIds.flatMap((courseId) => [
+    const params = newCourseIds.flatMap((courseId) => [
       requestResult.insertId,
       courseId,
     ]);
@@ -328,7 +353,7 @@ async function saveCourseSelection(req, res) {
       message: "Course selection request submitted for admin approval",
       requestId: requestResult.insertId,
       status: "Pending",
-      pendingCourseIds: normalizedIds,
+      pendingCourseIds: newCourseIds,
     });
   } catch (error) {
     await conn.rollback();
@@ -530,15 +555,25 @@ async function rejectCourseSelectionRequest(req, res) {
     return res.status(400).json({ error: "Invalid request ID" });
   }
 
+  const rawRemarks = req.body && req.body.remarks;
+  if (rawRemarks !== undefined && rawRemarks !== null && typeof rawRemarks !== "string") {
+    return res.status(400).json({ error: "remarks must be text" });
+  }
+  const remarks = typeof rawRemarks === "string" ? rawRemarks.trim() : "";
+  if (remarks.length > 500) {
+    return res.status(400).json({ error: "The rejection reason must be at most 500 characters" });
+  }
+
   try {
     const [result] = await db.promise().query(
       `UPDATE course_selection_requests
        SET status = 'Rejected',
+           remarks = ?,
            reviewed_by = ?,
            reviewed_at = NOW()
        WHERE id = ?
          AND status = 'Pending'`,
-      [req.user.id || null, requestId]
+      [remarks || null, req.user.id || null, requestId]
     );
 
     if (!result.affectedRows) {
@@ -551,7 +586,7 @@ async function rejectCourseSelectionRequest(req, res) {
       action: "COURSE_SELECTION_REJECTED",
       entityType: "course_selection_request",
       entityId: requestId,
-      newValues: { status: "Rejected" },
+      newValues: { status: "Rejected", remarks: remarks || null },
     });
 
     return res.json({

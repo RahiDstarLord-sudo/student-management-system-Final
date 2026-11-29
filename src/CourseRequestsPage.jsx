@@ -51,7 +51,15 @@ export default function CourseRequestsPage() {
   async function reviewRequest(requestId, action) {
     const actionLabel = action === "approve" ? "approve" : "reject";
 
-    if (
+    let remarks = "";
+    if (action === "reject") {
+      const reason = window.prompt(
+        `Reason for rejecting request #${requestId} (shown to the student, optional):`,
+        ""
+      );
+      if (reason === null) return;
+      remarks = reason.trim().slice(0, 500);
+    } else if (
       !window.confirm(
         `Are you sure you want to ${actionLabel} request #${requestId}?`
       )
@@ -66,7 +74,7 @@ export default function CourseRequestsPage() {
     try {
       const data = await request(
         `/admin/course-selection-requests/${requestId}/${action}`,
-        { method: "PUT" }
+        { method: "PUT", body: JSON.stringify(action === "reject" ? { remarks } : {}) }
       );
 
       setMessage(data.message || "Request updated successfully.");

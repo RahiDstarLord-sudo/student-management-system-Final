@@ -512,6 +512,11 @@ function CourseSelectionTab() {
           <p style={{ margin: "6px 0 0" }}>
             Your previous request was rejected. You can review your courses and submit a new request.
           </p>
+          {semester.requestRemarks && (
+            <p style={{ margin: "6px 0 0" }}>
+              <strong>Reason:</strong> {semester.requestRemarks}
+            </p>
+          )}
           {semester.requestId && (
             <small>Previous Request ID: {semester.requestId}</small>
           )}
