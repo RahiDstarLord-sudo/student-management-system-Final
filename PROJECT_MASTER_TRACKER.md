@@ -74,7 +74,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | STUD-08 | Admin course selection requests | Verified in sandbox | CourseRequestsPage (reason prompt on reject) | Migration 020 | Sandbox HTTP: approve creates selections and enrollment, second review 409, reject stores the reason | courseSelectionDuplicates.test.js | TESTING |
 | TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Partial | Auth route tested | IMPLEMENTED — NOT TESTED |
 | TEACH-02 | Teacher profile approval | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
-| TEACH-03 | Teacher course assignment | Implemented | Page exists | Migration 017 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| TEACH-03 | Teacher course assignment | Implemented (section_id from Academic Structure) | Section select per semester | Migration 017 | Sandbox HTTP | teacherAssignmentSection.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | TEACH-04 | Teacher availability CRUD | Implemented | Page exists | Migration 018 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | COURSE-01 | Course CRUD | Semester must belong to the course department (create and update) | Present in app | Existing schema | Sandbox HTTP verified | courseContext.test.js | TESTING |
 | ATT-01 | Attendance CRUD/session workflow | Implemented | Present in app | Migration 006 | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
@@ -567,3 +567,16 @@ Defect fixed: a request could include courses the student had already selected t
 Defect fixed: rejecting a request kept no reason, so the student only saw a generic message. The admin page now asks for an optional reason (at most 500 characters, validated by the API), it is stored in course_selection_requests.remarks and the audit entry, and the student portal shows it under the rejection notice.
 
 backend/tests/courseSelectionDuplicates.test.js. Not established by the plan's data yet: course capacity and prerequisite rules (no capacity or prerequisite columns exist for courses).
+
+<!-- TRACKER-UPDATE-2026-11-29-T -->
+## Work Log — 2026-11-29 (Phase 5: teacher course and section assignment)
+
+Defect fixed: teacher course assignments stored the section as free text and never set teacher_courses.section_id, so an assignment was not linked to an Academic Structure section and any text was accepted. The plan requires teachers to be assigned to valid courses and sections.
+
+backend/src/controllers/teacherController.js: POST /api/teachers/:id/assign-course and PUT /api/teachers/course-assignments/:assignmentId take section_id. The section must exist, be Active and belong to the assignment's semester (a semester is required first); its code is stored in teacher_courses.section for existing reports. Free text without section_id is 400. An update that keeps a section re-checks it against a new semester. Older free-text sections are kept until an administrator chooses a section; section_id null clears the section. Reactivating an inactive duplicate also sets section_id. The list returns section_id; audit entries include it.
+
+src/TeacherCourseAssignmentsPage.jsx: the Section field is a select of the semester's active sections (code and name), reset when the semester changes; an older free-text section shows as "Keep ... (not linked)".
+
+Sandbox HTTP against backend/app.js (fresh-install database): free text 400, another semester's section 400, unknown section 400, section without semester 400, inactive section 400, valid section 201 with section_id stored, duplicate 409, move to another semester keeping the old section 400, status-only update keeps the section, a legacy free-text row keeps its text, teacher cannot assign (403), teacher reads own courses (200). backend/tests/teacherAssignmentSection.test.js; frontend build passes.
+
+.gitignore: backend/tests/*.test.js is always tracked (the *duplicate* rule had hidden courseSelectionDuplicates.test.js from f3a3ef3); backend/tests/migrationsTracked.test.js now also checks the test files.

@@ -64,3 +64,6 @@ backend/database/backups/
 
 # Migration files must always be tracked, whatever their name (a *duplicate* rule once hid 025).
 !backend/database/migrations/*.sql
+
+# Test files must always be tracked, whatever their name (*duplicate* once hid one)
+!backend/tests/*.test.js

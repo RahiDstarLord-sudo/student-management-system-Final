@@ -26,7 +26,7 @@ const initialForm = {
   course_id: "",
   academic_year_id: "",
   semester_id: "",
-  section: "",
+  section_id: "",
   status: "Active",
 };
 
@@ -36,6 +36,8 @@ export default function TeacherCourseAssignmentsPage() {
   const [courses, setCourses] = useState([]);
   const [years, setYears] = useState([]);
   const [semesters, setSemesters] = useState([]);
+  const [sections, setSections] = useState([]);
+  const [editingSection, setEditingSection] = useState({ id: null, legacy: "" });
   const [form, setForm] = useState(initialForm);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
@@ -49,18 +51,20 @@ export default function TeacherCourseAssignmentsPage() {
     setLoading(true);
     setError("");
     try {
-      const [assignmentRows, teacherRows, courseRows, yearRows, semesterRows] = await Promise.all([
+      const [assignmentRows, teacherRows, courseRows, yearRows, semesterRows, sectionRows] = await Promise.all([
         request("/teachers/course-assignments"),
         request("/teachers"),
         request("/courses"),
         request("/academic-years").catch(() => []),
         request("/semesters").catch(() => []),
+        request("/academic-structure/sections").catch(() => []),
       ]);
       setAssignments(Array.isArray(assignmentRows) ? assignmentRows : []);
       setTeachers(Array.isArray(teacherRows) ? teacherRows.filter((item) => item.status === "Active" && String(item.registration_status || "").toLowerCase() === "approved") : []);
       setCourses(Array.isArray(courseRows) ? courseRows : []);
       setYears(Array.isArray(yearRows) ? yearRows.filter((item) => item.status === "Active") : []);
       setSemesters(Array.isArray(semesterRows) ? semesterRows.filter((item) => item.status === "Active") : []);
+      setSections(Array.isArray(sectionRows) ? sectionRows : []);
     } catch (err) {
       setError(err.message || "Could not load teacher-course assignments.");
     } finally {
@@ -82,6 +86,11 @@ export default function TeacherCourseAssignmentsPage() {
     );
   }, [courses, selectedSemester]);
 
+  const semesterSections = useMemo(() => sections.filter((item) =>
+    String(item.semester_id) === String(form.semester_id) &&
+    (item.status === "Active" || String(item.id) === String(form.section_id))
+  ), [sections, form.semester_id, form.section_id]);
+
   const filteredAssignments = useMemo(() => {
     const query = search.trim().toLowerCase();
     return assignments.filter((item) => {
@@ -94,6 +103,7 @@ export default function TeacherCourseAssignmentsPage() {
 
   function resetForm() {
     setForm(initialForm);
+    setEditingSection({ id: null, legacy: "" });
     setEditingId(null);
     setError("");
   }
@@ -105,9 +115,10 @@ export default function TeacherCourseAssignmentsPage() {
       course_id: String(item.course_id),
       academic_year_id: item.academic_year_id ? String(item.academic_year_id) : "",
       semester_id: item.semester_id ? String(item.semester_id) : String(courses.find((course) => String(course.id) === String(item.course_id))?.semester_id || ""),
-      section: item.section || "",
+      section_id: item.section_id ? String(item.section_id) : "",
       status: item.status || "Active",
     });
+    setEditingSection({ id: item.section_id || null, legacy: item.section_id ? "" : (item.section || "") });
     setError("");
     setNotice("");
   }
@@ -123,9 +134,12 @@ export default function TeacherCourseAssignmentsPage() {
         course_id: Number(form.course_id),
         academic_year_id: form.academic_year_id ? Number(form.academic_year_id) : null,
         semester_id: form.semester_id ? Number(form.semester_id) : null,
-        section: form.section.trim() || null,
         status: form.status,
       };
+      // Send the section only when one is chosen or an existing section is being cleared, so an
+      // older free-text section is kept until a section is chosen for it.
+      if (form.section_id) payload.section_id = Number(form.section_id);
+      else if (editingId && editingSection.id) payload.section_id = null;
       if (!payload.teacher_id || !payload.course_id) {
         throw new Error("Select an approved teacher and an existing course.");
       }
@@ -209,13 +223,16 @@ export default function TeacherCourseAssignmentsPage() {
             </select>
           </label>
           <label style={labelStyle}>Semester
-            <select style={fieldStyle} value={form.semester_id} onChange={(e) => setForm({ ...form, semester_id: e.target.value, course_id: "" })}>
+            <select style={fieldStyle} value={form.semester_id} onChange={(e) => setForm({ ...form, semester_id: e.target.value, course_id: "", section_id: "" })}>
               <option value="">Not specified</option>
               {semesters.map((semester) => <option key={semester.id} value={semester.id}>{semester.semester_name} — {semester.department_name || semester.department_code || `Department ${semester.department_id}`}</option>)}
             </select>
           </label>
           <label style={labelStyle}>Section
-            <input maxLength={30} style={fieldStyle} value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} placeholder="Optional section" />
+            <select style={fieldStyle} value={form.section_id} disabled={!form.semester_id} onChange={(e) => setForm({ ...form, section_id: e.target.value })}>
+              <option value="">{!form.semester_id ? "Select semester first" : editingSection.legacy ? `Keep "${editingSection.legacy}" (not linked)` : semesterSections.length ? "No section (whole semester)" : "No sections in this semester"}</option>
+              {semesterSections.map((item) => <option key={item.id} value={item.id}>{item.section_code} — {item.section_name}</option>)}
+            </select>
           </label>
           <label style={labelStyle}>Status
             <select style={fieldStyle} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>

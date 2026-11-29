@@ -284,7 +284,7 @@ function getTeacherCourseAssignments(req, res) {
            tc.course_id, c.course_code, c.course_name, c.credits,
            tc.academic_year_id, ay.year_name AS academic_year_name,
            tc.semester_id, s.semester_number, s.semester_name,
-           tc.section, tc.status, tc.created_at
+           tc.section, tc.section_id, tc.status, tc.created_at
     FROM teacher_courses tc
     INNER JOIN teachers t ON t.id = tc.teacher_id
     INNER JOIN courses c ON c.id = tc.course_id
@@ -330,6 +330,22 @@ function getTeacherCourseAssignments(req, res) {
   });
 }
 
+// A teacher assignment's section is a section of the Academic Structure in the assignment's
+// semester. The section code is also kept in teacher_courses.section for existing reports.
+async function resolveAssignmentSection(connection, sectionIdInput, semesterId) {
+  if (sectionIdInput === null) return { sectionId: null, section: null };
+  const sectionId = Number(sectionIdInput);
+  if (!Number.isInteger(sectionId) || sectionId <= 0) return { error: "section_id must be a valid section" };
+  if (semesterId === null) return { error: "Select the semester before the section" };
+  const [rows] = await connection.query("SELECT id, section_code, semester_id, status FROM sections WHERE id = ? LIMIT 1", [sectionId]);
+  if (!rows.length) return { error: "Section not found" };
+  if (rows[0].status !== "Active") return { error: "Select an active section" };
+  if (Number(rows[0].semester_id) !== semesterId) return { error: "The selected section belongs to another semester" };
+  return { sectionId, section: rows[0].section_code };
+}
+
+const FREE_TEXT_SECTION_ERROR = "Choose the section from the Academic Structure sections (section_id)";
+
 async function assignCourseToTeacher(req, res) {
   const teacherId = Number(req.params.id);
   const body = req.body || {};
@@ -338,8 +354,14 @@ async function assignCourseToTeacher(req, res) {
     ? null : Number(body.academic_year_id);
   const semesterId = body.semester_id === undefined || body.semester_id === null || body.semester_id === ""
     ? null : Number(body.semester_id);
-  const section = body.section == null ? null : String(body.section).trim().slice(0, 30) || null;
+  let section = null;
+  let sectionId = null;
+  const sectionIdInput = body.section_id === undefined || body.section_id === "" ? null : body.section_id;
   const status = body.status === undefined ? "Active" : body.status;
+
+  if (sectionIdInput === null && body.section != null && String(body.section).trim()) {
+    return res.status(400).json({ error: FREE_TEXT_SECTION_ERROR });
+  }
 
   if (!Number.isInteger(teacherId) || teacherId <= 0 || !Number.isInteger(courseId) || courseId <= 0 ||
       (academicYearId !== null && (!Number.isInteger(academicYearId) || academicYearId <= 0)) ||
@@ -399,6 +421,16 @@ async function assignCourseToTeacher(req, res) {
       }
     }
 
+    if (sectionIdInput !== null) {
+      const resolved = await resolveAssignmentSection(connection, sectionIdInput, semesterId);
+      if (resolved.error) {
+        await connection.rollback();
+        return res.status(400).json({ error: resolved.error });
+      }
+      sectionId = resolved.sectionId;
+      section = resolved.section;
+    }
+
     const [existingRows] = await connection.query(
       `SELECT id, status FROM teacher_courses
        WHERE teacher_id = ? AND course_id = ?
@@ -413,8 +445,8 @@ async function assignCourseToTeacher(req, res) {
 
       if (existing.status === "Inactive" && status === "Active") {
         await connection.query(
-          "UPDATE teacher_courses SET status = 'Active' WHERE id = ?",
-          [existing.id]
+          "UPDATE teacher_courses SET status = 'Active', section_id = ? WHERE id = ?",
+          [sectionId, existing.id]
         );
         await connection.commit();
 
@@ -422,7 +454,7 @@ async function assignCourseToTeacher(req, res) {
           action: "TEACHER_COURSE_ASSIGNMENT_REACTIVATED",
           entityType: "teacher_course_assignment",
           entityId: existing.id,
-          newValues: { teacherId, courseId, academicYearId, semesterId, section, status: "Active" },
+          newValues: { teacherId, courseId, academicYearId, semesterId, section, sectionId, status: "Active" },
         });
 
         return res.json({
@@ -433,6 +465,7 @@ async function assignCourseToTeacher(req, res) {
           academic_year_id: academicYearId,
           semester_id: semesterId,
           section,
+          section_id: sectionId,
           status: "Active",
           reactivated: true,
         });
@@ -446,9 +479,9 @@ async function assignCourseToTeacher(req, res) {
 
     const [result] = await connection.query(
       `INSERT INTO teacher_courses
-       (teacher_id, course_id, academic_year_id, semester_id, section, status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [teacherId, courseId, academicYearId, semesterId, section, status]
+       (teacher_id, course_id, academic_year_id, semester_id, section, section_id, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [teacherId, courseId, academicYearId, semesterId, section, sectionId, status]
     );
     await connection.commit();
 
@@ -456,7 +489,7 @@ async function assignCourseToTeacher(req, res) {
       action: "TEACHER_COURSE_ASSIGNED",
       entityType: "teacher_course_assignment",
       entityId: result.insertId,
-      newValues: { teacherId, courseId, academicYearId, semesterId, section, status },
+      newValues: { teacherId, courseId, academicYearId, semesterId, section, sectionId, status },
     });
 
     return res.status(201).json({
@@ -467,6 +500,7 @@ async function assignCourseToTeacher(req, res) {
       academic_year_id: academicYearId,
       semester_id: semesterId,
       section,
+      section_id: sectionId,
       status,
     });
   } catch (err) {
@@ -496,7 +530,7 @@ async function updateTeacherCourseAssignment(req, res) {
     await connection.beginTransaction();
 
     const [currentRows] = await connection.query(
-      `SELECT id, teacher_id, course_id, academic_year_id, semester_id, section, status
+      `SELECT id, teacher_id, course_id, academic_year_id, semester_id, section, section_id, status
        FROM teacher_courses WHERE id = ? LIMIT 1 FOR UPDATE`,
       [assignmentId]
     );
@@ -510,7 +544,21 @@ async function updateTeacherCourseAssignment(req, res) {
     const courseId = body.course_id === undefined ? Number(current.course_id) : Number(body.course_id);
     const academicYearId = body.academic_year_id === undefined ? (current.academic_year_id == null ? null : Number(current.academic_year_id)) : (body.academic_year_id === null || body.academic_year_id === "" ? null : Number(body.academic_year_id));
     const semesterId = body.semester_id === undefined ? (current.semester_id == null ? null : Number(current.semester_id)) : (body.semester_id === null || body.semester_id === "" ? null : Number(body.semester_id));
-    const section = body.section === undefined ? current.section : (body.section == null ? null : String(body.section).trim().slice(0, 30) || null);
+    let section = current.section;
+    let sectionId = current.section_id == null ? null : Number(current.section_id);
+    let sectionToCheck = sectionId;
+    if (body.section_id !== undefined) {
+      sectionToCheck = body.section_id === "" ? null : body.section_id;
+      if (sectionToCheck === null) { section = null; sectionId = null; }
+    } else if (body.section !== undefined) {
+      if (body.section != null && String(body.section).trim()) {
+        await connection.rollback();
+        return res.status(400).json({ error: FREE_TEXT_SECTION_ERROR });
+      }
+      section = null;
+      sectionId = null;
+      sectionToCheck = null;
+    }
     const status = body.status === undefined ? current.status : body.status;
 
     if (!Number.isInteger(teacherId) || teacherId <= 0 || !Number.isInteger(courseId) || courseId <= 0 ||
@@ -562,6 +610,16 @@ async function updateTeacherCourseAssignment(req, res) {
       }
     }
 
+    if (sectionToCheck !== null) {
+      const resolved = await resolveAssignmentSection(connection, sectionToCheck, semesterId);
+      if (resolved.error) {
+        await connection.rollback();
+        return res.status(400).json({ error: resolved.error });
+      }
+      sectionId = resolved.sectionId;
+      section = resolved.section;
+    }
+
     const [duplicates] = await connection.query(
       `SELECT id FROM teacher_courses
        WHERE id <> ? AND teacher_id = ? AND course_id = ?
@@ -580,8 +638,8 @@ async function updateTeacherCourseAssignment(req, res) {
 
     await connection.query(
       `UPDATE teacher_courses SET teacher_id = ?, course_id = ?, academic_year_id = ?,
-       semester_id = ?, section = ?, status = ? WHERE id = ?`,
-      [teacherId, courseId, academicYearId, semesterId, section, status, assignmentId]
+       semester_id = ?, section = ?, section_id = ?, status = ? WHERE id = ?`,
+      [teacherId, courseId, academicYearId, semesterId, section, sectionId, status, assignmentId]
     );
     await connection.commit();
 
@@ -590,9 +648,9 @@ async function updateTeacherCourseAssignment(req, res) {
       entityType: "teacher_course_assignment",
       entityId: assignmentId,
       oldValues: current,
-      newValues: { teacherId, courseId, academicYearId, semesterId, section, status },
+      newValues: { teacherId, courseId, academicYearId, semesterId, section, sectionId, status },
     });
-    return res.json({ success: true, id: assignmentId, teacher_id: teacherId, course_id: courseId, academic_year_id: academicYearId, semester_id: semesterId, section, status });
+    return res.json({ success: true, id: assignmentId, teacher_id: teacherId, course_id: courseId, academic_year_id: academicYearId, semester_id: semesterId, section, section_id: sectionId, status });
   } catch (err) {
     if (connection) await connection.rollback();
     if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "This teacher already has an assignment for the selected course offering" });
