@@ -1555,13 +1555,13 @@ function LeaveTab() {
 
     try {
       await api(`/api/my/leaves/${id}`, { method: "DELETE" });
-      setItems((current) => current.filter((l) => l.id !== id));
+      setItems((current) => current.map((l) => (l.id === id ? { ...l, status: "Cancelled" } : l)));
     } catch (err) {
       alert(err.message);
     }
   }
 
-  const pillClass = { Pending: "sp-pill-partial", Approved: "sp-pill-paid", Rejected: "sp-pill-unpaid" };
+  const pillClass = { Pending: "sp-pill-partial", Approved: "sp-pill-paid", Rejected: "sp-pill-unpaid", Cancelled: "" };
 
   return (
     <>
@@ -1673,6 +1673,7 @@ function LeaveTab() {
                         {days === 1 ? "" : "s"}
                       </span>
                       <span>{l.reason}</span>
+                      {l.reviewNote && <span>Review note: {l.reviewNote}</span>}
                     </div>
 
                     <div className="sp-actions">

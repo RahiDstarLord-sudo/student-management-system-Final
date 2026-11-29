@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { API_BASE } from "./services/apiConfig";
 import "./App.css";
 import StudentPortal from "./StudentPortal";
@@ -1864,41 +1864,52 @@ function LeaveRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("Pending");
+  const [notes, setNotes] = useState({});
+  const [busyId, setBusyId] = useState(null);
 
   /* Load Leave Requests */
 
-  useEffect(() => {
-    fetch(LEAVES_API, { headers: authHeaders() })
-      .then(async (response) => {
-        const data = await response.json();
+  const loadLeaves = useCallback(async () => {
+    try {
+      const response = await fetch(LEAVES_API, { headers: authHeaders() });
+      const data = await response.json();
 
-        if (!response.ok) {
-          throw new Error(data.error || "Could not load leave requests");
-        }
+      if (!response.ok) {
+        throw new Error(data.error || "Could not load leave requests");
+      }
 
-        return data;
-      })
-      .then((data) => {
-        setItems(Array.isArray(data) ? data : []);
-      })
-      .catch((err) => {
-        setError(err.message);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      setItems(Array.isArray(data) ? data : []);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  /* Approve or Reject Request */
+  useEffect(() => {
+    loadLeaves();
+  }, [loadLeaves]);
+
+  /* Approve or Reject Request (a reason is required to reject) */
 
   async function decide(id, status) {
+    const note = String(notes[id] || "").trim();
+
+    if (status === "Rejected" && note.length < 5) {
+      alert("Write a reason of at least 5 characters before rejecting.");
+      return;
+    }
+
+    setBusyId(id);
+
     try {
       const response = await fetch(`${LEAVES_API}/${id}`, {
         method: "PUT",
         headers: authHeaders({
           "Content-Type": "application/json",
         }),
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, note }),
       });
 
       const data = await response.json();
@@ -1907,13 +1918,12 @@ function LeaveRequestsPage() {
         throw new Error(data.error || "Could not update the request");
       }
 
-      setItems((current) =>
-        current.map((leave) =>
-          leave.id === id ? { ...leave, status } : leave
-        )
-      );
+      setNotes((current) => ({ ...current, [id]: "" }));
+      await loadLeaves();
     } catch (err) {
       alert(err.message);
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -1931,6 +1941,7 @@ function LeaveRequestsPage() {
     Pending: "status-pending",
     Approved: "status-active",
     Rejected: "status-inactive",
+    Cancelled: "status-inactive",
   };
 
   /* Render */
@@ -1950,6 +1961,7 @@ function LeaveRequestsPage() {
           <option>Pending</option>
           <option>Approved</option>
           <option>Rejected</option>
+          <option>Cancelled</option>
           <option>All</option>
         </select>
       </div>
@@ -1963,12 +1975,12 @@ function LeaveRequestsPage() {
           <table className="student-table">
             <thead>
               <tr>
-                <th>STUDENT</th>
+                <th>REQUESTER</th>
                 <th>TYPE</th>
                 <th>DATES</th>
                 <th>REASON</th>
                 <th>STATUS</th>
-                <th>ACTION</th>
+                <th>REVIEW</th>
               </tr>
             </thead>
 
@@ -2005,7 +2017,7 @@ function LeaveRequestsPage() {
 
                       <td>
                         <span
-                          className={`status ${statusClass[leave.status]}`}
+                          className={`status ${statusClass[leave.status] || ""}`}
                         >
                           {leave.status}
                         </span>
@@ -2013,32 +2025,47 @@ function LeaveRequestsPage() {
 
                       <td>
                         {leave.status === "Pending" ? (
-                          <div
-                            style={{
-                              display: "flex",
-                              gap: "8px",
-                            }}
-                          >
-                            <button
-                              className="button button-primary"
-                              onClick={() =>
-                                decide(leave.id, "Approved")
+                          <div style={{ display: "grid", gap: "6px", minWidth: "220px" }}>
+                            <input
+                              type="text"
+                              maxLength={500}
+                              placeholder="Note (required to reject)"
+                              aria-label="Review note"
+                              value={notes[leave.id] || ""}
+                              onChange={(event) =>
+                                setNotes((current) => ({ ...current, [leave.id]: event.target.value }))
                               }
-                            >
-                              Approve
-                            </button>
+                            />
 
-                            <button
-                              className="button button-outline"
-                              onClick={() =>
-                                decide(leave.id, "Rejected")
-                              }
-                            >
-                              Reject
-                            </button>
+                            <div style={{ display: "flex", gap: "8px" }}>
+                              <button
+                                className="button button-primary"
+                                disabled={busyId === leave.id}
+                                onClick={() => decide(leave.id, "Approved")}
+                              >
+                                Approve
+                              </button>
+
+                              <button
+                                className="button button-outline"
+                                disabled={busyId === leave.id}
+                                onClick={() => decide(leave.id, "Rejected")}
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </div>
+                        ) : leave.status === "Cancelled" ? (
+                          <div className="record-id">
+                            Cancelled by the requester{leave.cancelledAt ? ` on ${leave.cancelledAt}` : ""}
                           </div>
                         ) : (
-                          "-"
+                          <div>
+                            {leave.reviewNote || "No note"}
+                            <div className="record-id">
+                              {[leave.reviewedBy, leave.reviewedAt].filter(Boolean).join(" · ") || "-"}
+                            </div>
+                          </div>
                         )}
                       </td>
                     </tr>

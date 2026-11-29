@@ -83,7 +83,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after publication) | Present in app | Existing schema | Sandbox HTTP | resultsRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | EXAM-04 | Result calculation/publication | Implemented (approval per course before publication) | Result approval panel | Migrations 014, 030 | Sandbox HTTP | resultApproval.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | FEE-01 | Fee/invoice management | Implemented (categories, two-decimal amounts, no future payments, receipts, report) | Fees & Payments, Fee Reports | Migration 008 | Sandbox HTTP | feeRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| LEAVE-01 | Student leave workflow | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification | Unit + sandbox HTTP (21 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin UI exists | Migration 009 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
 | TIME-02 | Transactional writes | Implemented in controller | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
@@ -198,7 +198,7 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–031, sequential, 31 SQL files; 001–030 applied on the live database (2026-11-29), 031 applied with the Phase 10 block after approval. Next new migration must be 032. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
+Current source inventory: 001–032, sequential, 32 SQL files; 001–031 applied on the live database (2026-11-29), 032 applied with the Phase 11 leave block after approval. Next new migration must be 033. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
 Migration 025: drops the duplicate attendance unique key. 026 and 027: sixteen missing foreign keys after read-only orphan scans.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
@@ -723,3 +723,20 @@ New src/FeeAdjustments.jsx: the Semester fee form and the Adjust dialog on Fees 
 Sandbox HTTP (migration 031 applied), 15 checks: semester fee with three decimals 400; semester fee creates 2 invoices for the 2 enrolled students and a second run creates 0 and skips 2; adjustment without a reason 400; a waiver above the balance 400; a refund with nothing paid 400; waiver 2000 on 12000 201; a payment of 10000.01 400 and 10000 201; a discount on the settled invoice 400; a refund above the paid amount 400; refund 500 201; the student cannot adjust 403; the student sees 12000, 2000 waived, 10000 paid, 500 refunded, 500 due, Partial; the payment receipt shows a balance of 0 after it; the report shows 9500 collected net, 500 refunded, 2000 waived, 24000 invoiced, 12500 outstanding; a single invoice with only a semester 400 and with year and semester 201.
 
 Phase 10 status: fee categories, semester fees, student fee assignments, payment records and status, outstanding balances, payment history, receipts, authorized adjustments and the financial report are in place. No payment is ever created except by an administrator recording a dated payment that is not in the future.
+
+<!-- TRACKER-UPDATE-2026-11-29-AF -->
+## Work Log — 2026-11-29 (Phase 11: leave approval workflow; migration 032)
+
+Before this change a cancelled leave request was deleted (no history), a request could overlap another pending or approved request of the same person, and a decision stored only the new status: no reviewer, time or note, and the requester was not told.
+
+Migration 032 (backend/database/migrations/032_leave_review_and_cancel.sql), additive: leave_requests gets nullable reviewed_by (foreign key to users, ON DELETE SET NULL), reviewed_at, review_note (500) and cancelled_at, with keys on reviewed_by and status. No row is changed.
+
+backend/src/controllers/leaveController.js and teacherLeaveController.js: a new request that overlaps a Pending or Approved request of the same student or teacher returns 409 naming the dates; cancelling a pending request sets status Cancelled and cancelled_at instead of deleting it (audit LEAVE_REQUEST_CANCELLED / TEACHER_LEAVE_REQUEST_CANCELLED with the new status); approve or reject records reviewed_by, reviewed_at and review_note (at most 500 characters; rejecting needs a reason of at least 5 characters) and sends the requester an in-app notification (type Leave) through the new backend/src/utils/notify.js (student account by users.student_id, teacher account by teachers.user_id; a notification failure is logged and never blocks the decision). Lists return reviewNote, reviewedAt, reviewedBy (admin list) and cancelledAt.
+
+UI: admin Leave Requests has a note field per pending request, a Cancelled filter and a Review column (note, reviewer, time); the student portal keeps cancelled requests in the list and shows the review note; the teacher Leave panel shows a Review note column.
+
+Tests: new backend/tests/leaveWorkflow.test.js (overlap for students and teachers, cancel keeps history, rejection reason, reviewer and notification, migration 032 additive); teacherLeave.test.js expects the insert after the overlap check. Backend suite: 191 tests pass.
+
+Sandbox HTTP (migration 032 applied on a 031 database, then a second run executed nothing), 21 checks: overlap 409 for student and teacher; cancel keeps the row as Cancelled with a time and frees the dates; reject without a reason 400; reject with a reason stores note and reviewer; deciding twice 404; approved teacher request cannot be cancelled (404); a student cannot decide (403); two notifications written (student rejection with the note, teacher approval).
+
+Next in Phase 11: the notifications feed (API and the bell/panels in all three portals), academic announcements on the notices table, and individual messaging with role-based visibility.

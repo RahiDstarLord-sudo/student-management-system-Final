@@ -42,12 +42,12 @@ test("teacher leave rejects an invalid type, bad dates and an empty reason", () 
 });
 
 test("a valid teacher leave request is stored against the signed-in teacher", () => {
-  withDb((s, p, cb) => cb(null, { insertId: 9 }), (calls) => {
+  withDb((s, p, cb) => cb(null, /status IN/.test(s) ? [] : { insertId: 9 }), (calls) => {
     const res = createRes();
     createTeacherLeave(req(valid), res);
     assert.equal(res.statusCode, 201);
-    assert.deepEqual(calls[0].params, [7, "Sick leave", "2026-12-01", "2026-12-03", "Medical appointment"]);
-    assert.match(calls[0].sql, /INSERT INTO leave_requests \(teacher_id/);
+    assert.deepEqual(calls[1].params, [7, "Sick leave", "2026-12-01", "2026-12-03", "Medical appointment"]);
+    assert.match(calls[1].sql, /INSERT INTO leave_requests \(teacher_id/);
   });
 });
 

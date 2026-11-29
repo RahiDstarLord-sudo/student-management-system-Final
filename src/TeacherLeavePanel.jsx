@@ -104,7 +104,7 @@ export default function TeacherLeavePanel() {
         <div className="teacher-table-wrap">
           <table className="teacher-table">
             <thead>
-              <tr><th>Type</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th /></tr>
+              <tr><th>Type</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th>Review note</th><th /></tr>
             </thead>
             <tbody>
               {leaves.map((leave) => (
@@ -114,6 +114,7 @@ export default function TeacherLeavePanel() {
                   <td>{leave.to}</td>
                   <td>{leave.reason}</td>
                   <td>{leave.status}</td>
+                  <td>{leave.reviewNote || (leave.reviewedAt ? "No note" : "-")}</td>
                   <td>
                     {leave.status === "Pending" && (
                       <button type="button" onClick={() => cancel(leave.id)}>Cancel</button>
