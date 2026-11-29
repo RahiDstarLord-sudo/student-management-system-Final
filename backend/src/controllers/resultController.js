@@ -2,6 +2,8 @@
 const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 
+const { getPublishedExamResults } = require("../utils/publishedExamResults");
+
 const GRADE_SCALE = [
   { min: 80, grade: "A+", point: 5.0 },
   { min: 70, grade: "A", point: 4.0 },
@@ -184,14 +186,27 @@ function getMyResults(req, res) {
         });
       }
 
-      res.json(
-        rows.map((row) => ({
-          ...row,
-          credit: Number(row.credit),
-          marks: Number(row.marks),
-          ...getResultGrade(Number(row.marks)),
-        }))
-      );
+      const earlier = rows.map((row) => ({
+        ...row,
+        credit: Number(row.credit),
+        marks: Number(row.marks),
+        ...getResultGrade(Number(row.marks)),
+      }));
+
+      // Results of published examinations (entered by teachers or staff).
+      getPublishedExamResults(req.user.studentId, (publishedErr, published) => {
+        if (publishedErr) {
+          console.error(publishedErr);
+          return res.status(500).json({ error: "Could not load your results" });
+        }
+
+        const seen = new Set(earlier.map((row) => row.course_code + "|" + row.semester));
+
+        res.json([
+          ...earlier,
+          ...published.filter((row) => !seen.has(row.course_code + "|" + row.semester)),
+        ]);
+      });
     }
   );
 }
