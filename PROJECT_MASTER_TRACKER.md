@@ -480,3 +480,10 @@ A new database can now be built without the migration files' history: `node scri
 Checked in the sandbox with the real migrate.js on MariaDB 10.11, with LF and with CRLF files: fresh-install builds 55 tables, 2 triggers and the reference rows; status shows 24 recorded, 0 pending; migrate says up to date; a second fresh-install is refused; a new 025 migration applies normally afterwards; the insert trigger fills normalized_section. backend/tests/freshInstall.test.js keeps the trigger and reference files portable and BASELINE_COVERS in step with the baseline header.
 
 Not covered: fresh-install does not create the first admin account, and it has not been run against a real empty database on this machine. When a migration after 024 is added, the baseline stays valid (it records only 001-024); regenerate it only if a later fresh install should skip those too.
+
+<!-- TRACKER-UPDATE-2026-11-29-K -->
+## Work Log — 2026-11-29 (Phase 15: first admin account)
+
+backend/scripts/createAdmin.js creates the first admin account on a new installation: `node scripts/createAdmin.js <email>`. It refuses before asking for a password if any admin or superadmin user exists, or if the email is taken. It picks the admin-type role with the most permissions in the roles table, asks for the password twice at a hidden prompt (at least 10 characters with upper case, lower case and a digit), stores a bcrypt hash (cost 12, using the backend's bcrypt or bcryptjs), and writes an ADMIN_BOOTSTRAPPED audit entry in the same transaction. Checked in the sandbox after fresh-install: account created and hash verified, second run refused, weak or mismatched or empty password and bad email write nothing, password not echoed in a terminal. On the live database it refuses because an admin exists (no change). backend/tests/createAdmin.test.js covers role choice and password rules.
+
+Not verified: whether the login code needs anything beyond the users row for an admin (for example a staff profile); signing in with a fresh-install admin has not been tried.
