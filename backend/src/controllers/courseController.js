@@ -10,6 +10,18 @@ function parseOptionalId(val) {
   return Number.isInteger(num) && num > 0 ? num : NaN;
 }
 
+// A course's semester must belong to the course's department (Department -> Semester -> Course).
+function checkCourseContext(deptId, semId, callback) {
+  if (semId === null) return callback(null);
+  if (deptId === null) return callback(null, "Select the course's department before its semester");
+  db.query("SELECT department_id FROM semesters WHERE id = ?", [semId], (err, rows) => {
+    if (err) return callback(err);
+    if (!rows.length) return callback(null, "Invalid department_id or semester_id");
+    if (Number(rows[0].department_id) !== deptId) return callback(null, "The selected semester belongs to another department");
+    return callback(null);
+  });
+}
+
 // Get all courses
 function getAllCourses(req, res) {
   const { department_id, semester_id } = req.query || {};
@@ -75,6 +87,13 @@ function addCourse(req, res) {
     semester_id: semId,
   };
 
+  checkCourseContext(deptId, semId, (contextErr, contextMessage) => {
+  if (contextErr) {
+    console.error("Failed to validate course semester:", contextErr);
+    return res.status(500).json({ error: "Could not add course" });
+  }
+  if (contextMessage) return res.status(400).json({ error: contextMessage });
+
   db.query(
     "INSERT INTO courses (course_code, course_name, teacher, credits, department_id, semester_id) VALUES (?, ?, ?, ?, ?, ?)",
     [
@@ -110,6 +129,7 @@ function addCourse(req, res) {
       });
     }
   );
+  });
 }
 
 // Update an existing course
@@ -133,6 +153,13 @@ function updateCourse(req, res) {
   }
 
   const id = req.params.id;
+
+  checkCourseContext(deptId, semId, (contextErr, contextMessage) => {
+  if (contextErr) {
+    console.error("Failed to validate course semester:", contextErr);
+    return res.status(500).json({ error: "Could not update course" });
+  }
+  if (contextMessage) return res.status(400).json({ error: contextMessage });
 
   db.query(
     `SELECT id, course_code, course_name, teacher, credits, department_id, semester_id
@@ -202,6 +229,7 @@ function updateCourse(req, res) {
       );
     }
   );
+  });
 }
 
 // Delete a course

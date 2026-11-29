@@ -64,10 +64,10 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | ACAD-03 | Semester management | Implemented | Present in app | Existing schema | Sandbox HTTP create verified | Not tested | IMPLEMENTED — NOT TESTED |
 | ACAD-04 | Academic year management | Implemented | Present in app | Existing schema | Sandbox HTTP create verified | Not tested | IMPLEMENTED — NOT TESTED |
 | ACAD-05 | Academic year / semester permissions | Implemented | N/A | Migration 019 | Not verified against live roles | Not tested | IMPLEMENTED — NOT TESTED |
-| STUD-01 | Student registration options | Implemented | Implemented | Existing academic data | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
-| STUD-02 | Registration verification | Implemented | Implemented | Activation codes | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
-| STUD-03 | Registration submission | Implemented | Implemented | Student/user/profile tables | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
-| STUD-04 | Registration approval/rejection | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| STUD-01 | Student registration options | Verified in sandbox | Implemented | Existing academic data | Sandbox HTTP (work log Q) | Invalid input covered | TESTING |
+| STUD-02 | Registration verification | Verified in sandbox | Implemented | Activation codes | Sandbox HTTP: right code, wrong code, revoked ID | Invalid input covered | TESTING |
+| STUD-03 | Registration submission | Verified in sandbox | Implemented | Student/user/profile tables | Sandbox HTTP: submit, reused code, short password, course of another department | Invalid input covered | TESTING |
+| STUD-04 | Registration approval/rejection | Verified in sandbox | Admin page exists | Existing schema | Sandbox HTTP: approve, wrong semester, approve twice, reject, login refused before approval | Approval transaction tests | TESTING |
 | STUD-05 | Student CRUD/profile | Implemented | Admin/student portal | Existing schema | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | STUD-06 | Student course selection | Implemented | Present in app | Migration 020 | Partial | courseSelectionRequests.test.js | IMPLEMENTED — NOT TESTED |
 | STUD-07 | Student section allocation | Implemented | Academic Structure page | student_enrollments.section_id | Partial | Input validation tests (2026-11-29) | IMPLEMENTED — NOT TESTED |
@@ -76,7 +76,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TEACH-02 | Teacher profile approval | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TEACH-03 | Teacher course assignment | Implemented | Page exists | Migration 017 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TEACH-04 | Teacher availability CRUD | Implemented | Page exists | Migration 018 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
-| COURSE-01 | Course CRUD | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| COURSE-01 | Course CRUD | Semester must belong to the course department (create and update) | Present in app | Existing schema | Sandbox HTTP verified | courseContext.test.js | TESTING |
 | ATT-01 | Attendance CRUD/session workflow | Implemented | Present in app | Migration 006 | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | EXAM-01 | Examination CRUD | Implemented | Admin page exists | Migration 007 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | EXAM-02 | Exam course/component setup | Implemented | Admin page exists | Migration 007 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
@@ -198,7 +198,7 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–027, sequential, 27 SQL files, all applied on the live database (2026-11-29). Next new migration must be 028.
+Current source inventory: 001–027, sequential, 27 SQL files, all applied on the live database (2026-11-29). Next new migration must be 029. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
 Migration 025: drops the duplicate attendance unique key. 026 and 027: sixteen missing foreign keys after read-only orphan scans.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
@@ -531,3 +531,14 @@ Plan alignment: backend/scripts/createAdmin.js now only uses the admin role (exa
 Decision: Academic Structure routes keep requireRole("admin"). There is no academic structure permission key, the plan has one administrative role, and that role holds every permission, so a permission check would not change who can act.
 
 New: backend/scripts/academicIntegrityCheck.js (npm run db:check:academic), a read-only check of the live hierarchy (departments without an active faculty, semesters/programs/batches/sections under inactive parents, sections or enrollments or teacher assignments pointing at another department's or semester's records, courses whose semester is in another department, active students without a department, users with a role outside the three, records whose code contains TEST). It runs in a READ ONLY transaction; backend/tests/integrityCheck.test.js enforces that.
+
+<!-- TRACKER-UPDATE-2026-11-29-Q -->
+## Work Log — 2026-11-29 (live integrity results, migration 028, Phase 3 admission verified, course semester rule)
+
+Live npm run db:check:academic (read-only, after ed91821): 16 active departments without an active faculty (created before faculties existed or through the old department path), 2 courses whose semester belongs to another department (ENG-101, EEE-201), 5 test-label records (program BSCS-CSE-TEST, batch CSE-2026-TEST, section A-TEST, rooms CSE-LAB-TEST and CSE-ROOM-TEST). All other checks passed, including no user outside the three roles. No data changed; fixes need a decision per record.
+
+Migration 028: users.role ENUM('admin','student','teacher'). Precheck: no user holds another role. Sandbox: applies after fresh-install, and inserting a superadmin user is then rejected.
+
+Defect fixed (root cause of the 2 live course rows): POST and PUT /api/courses accepted a semester of another department. backend/src/controllers/courseController.js now checks that the semester belongs to the course's department and that a semester is not set without a department. Sandbox HTTP: other department 400, no department 400, matching 201/200. backend/tests/courseContext.test.js.
+
+Phase 3 student and teacher admission, sandbox HTTP against backend/app.js: admin issues IDs (401 without login); public options; verify with wrong code and revoked ID rejected; submit rejects short password, course of another department and a reused code; login refused before approval (403); approval rejects a semester that does not match the course and a second approval (409); approval creates the enrollment and course selection; the student logs in, reads /me and the own timetable, cannot read admin lists (403); section allocation accepts a valid section and rejects a missing one; rejection suspends the account; teacher registration, approval with course assignment, login and own profile; teacher cannot issue IDs (403). Registration submit is rate limited to 5 attempts per 15 minutes per IP (observed 429).
