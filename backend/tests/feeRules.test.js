@@ -32,7 +32,8 @@ test("invoice amounts have at most two decimals", async () => {
 
 test("the balance check works in whole paisa", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "controllers", "feeController.js"), "utf8");
-  assert.match(source, /toCents\(numericAmount\) > toCents\(invoice\.amount\) - toCents\(oldPaidAmount\)/);
+  assert.match(source, /balanceCents\(invoice\.amount, invoice\.reduced, oldPaidAmount, invoice\.refunded\)/);
+  assert.match(source, /toCents\(numericAmount\) > toCents\(due\)/);
   assert.doesNotMatch(source, /numericAmount > due \+ 0\.001/);
 });
 

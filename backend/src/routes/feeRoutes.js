@@ -14,6 +14,8 @@ const {
   getPaymentReceipt,
   getMyPaymentReceipt,
   getFeeReport,
+  createAdjustment,
+  createSemesterFees,
 } = require("../controllers/feeController");
 
 const {
@@ -68,6 +70,8 @@ router.get("/fee-types", ...feeAdmin, listFeeTypes);
 router.post("/fee-types", ...feeAdmin, createFeeType);
 router.put("/fee-types/:id", ...feeAdmin, updateFeeType);
 router.get("/fees/report", ...feeAdmin, getFeeReport);
+router.post("/fees/semester", ...feeAdmin, createSemesterFees);
+router.post("/fees/:id/adjustments", ...feeAdmin, createAdjustment);
 router.get("/fees/payments/:paymentId/receipt", ...feeAdmin, getPaymentReceipt);
 
 module.exports = router;

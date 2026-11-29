@@ -109,7 +109,8 @@ export default function FeeReportsPage() {
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 18 }}>
             {[
-              ["Collected in period", money(report.collected), `${report.paymentCount} payment(s)`],
+              ["Collected in period (net of refunds)", money(report.collected), `${report.paymentCount} payment(s), refunds ${money(report.refunded)}`],
+              ["Waived or discounted in period", money(report.waived), "Authorized adjustments"],
               ["Invoiced (due in period)", money(report.invoiced), `${report.invoiceCount} invoice(s)`],
               ["Outstanding today", money(report.outstanding), `${report.openInvoices} open invoice(s)`],
               ["Overdue today", money(report.overdue), `${report.overdueInvoices} overdue invoice(s)`],

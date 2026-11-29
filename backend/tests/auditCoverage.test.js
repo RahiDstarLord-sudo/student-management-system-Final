@@ -24,6 +24,8 @@ const AUDITED = [
   ["attendanceController.js", "correctAttendanceSession"],
   ["resultApprovalController.js", "submit"],
   ["resultApprovalController.js", "review"],
+  ["feeController.js", "createAdjustment"],
+  ["feeController.js", "createSemesterFees"],
   ["examinationController.js", "updateExamination"],
   ["studentCourseSelectionController.js", "approveCourseSelectionRequest"],
   ["studentCourseSelectionController.js", "rejectCourseSelectionRequest"],

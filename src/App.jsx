@@ -16,6 +16,7 @@ import AttendanceReportsPage from "./AttendanceReportsPage";
 import ResultApprovalsPanel from "./ResultApprovalsPanel";
 import FeeReportsPage from "./FeeReportsPage";
 import { printReceipt } from "./feeReceipt";
+import { SemesterFeeForm, AdjustmentDialog } from "./FeeAdjustments";
 
 /* =========================================================
    01. API CONFIGURATION & AUTHENTICATION
@@ -2318,6 +2319,7 @@ function FeeManagementPage({ students }) {
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [feeTypes, setFeeTypes] = useState([]);
+  const [adjustInvoice, setAdjustInvoice] = useState(null);
 
   async function openReceipt(payment) {
     setError("");
@@ -2532,6 +2534,8 @@ function FeeManagementPage({ students }) {
         {students.length === 0 && <p className="fee-hint">Add students before creating fee invoices.</p>}
       </section>
 
+      <SemesterFeeForm feeTypes={feeTypes} onCreated={loadInvoices} />
+
       <section className="surface fee-invoice-card">
         <div className="section-heading fee-list-heading">
           <div>
@@ -2556,7 +2560,7 @@ function FeeManagementPage({ students }) {
                       <tr>
                         <td className="record-id">{invoice.invoiceNo}</td>
                         <td><strong>{invoice.studentName}</strong><div className="fee-muted">{invoice.studentId}</div></td>
-                        <td>{invoice.title}{invoice.feeType ? <div className="fee-muted">{invoice.feeType}</div> : null}</td>
+                        <td>{invoice.title}{invoice.feeType ? <div className="fee-muted">{invoice.feeType}</div> : null}{invoice.semester ? <div className="fee-muted">{invoice.academicYear} {"·"} {invoice.semester}</div> : null}{invoice.reduced > 0 ? <div className="fee-muted">Waived/discounted {"৳"}{invoice.reduced.toLocaleString("en-BD")}</div> : null}</td>
                         <td>৳{invoice.amount.toLocaleString("en-BD")}</td>
                         <td>৳{invoice.paid.toLocaleString("en-BD")}</td>
                         <td>৳{invoice.due.toLocaleString("en-BD")}</td>
@@ -2565,10 +2569,25 @@ function FeeManagementPage({ students }) {
                         <td>
                           <div className="fee-row-actions">
                             {invoice.due > 0 && <button className="fee-action-button" onClick={() => openPayment(invoice)}>Record payment</button>}
+                            {invoice.status !== "Cancelled" && <button className="fee-action-button" onClick={() => setAdjustInvoice(invoice)}>Adjust</button>}
                             {invoice.status !== "Cancelled" && invoice.payments.length === 0 && <button className="fee-delete-button" onClick={() => deleteInvoice(invoice)}>Cancel</button>}
                           </div>
                         </td>
                       </tr>
+                      {invoice.adjustments && invoice.adjustments.length > 0 && (
+                        <tr className="fee-history-row">
+                          <td colSpan="9">
+                            <details>
+                              <summary>Adjustments ({invoice.adjustments.length})</summary>
+                              <div className="fee-payment-list">
+                                {invoice.adjustments.map((item) => (
+                                  <span key={item.id}>{item.adjusted_at} {"·"} {item.type} {"·"} {"৳"}{Number(item.amount).toLocaleString("en-BD")} {"·"} {item.reason}</span>
+                                ))}
+                              </div>
+                            </details>
+                          </td>
+                        </tr>
+                      )}
                       {invoice.payments.length > 0 && (
                         <tr className="fee-history-row">
                           <td colSpan="9">
@@ -2594,6 +2613,10 @@ function FeeManagementPage({ students }) {
             </div>
           )}
       </section>
+
+      {adjustInvoice && (
+        <AdjustmentDialog invoice={adjustInvoice} onClose={() => setAdjustInvoice(null)} onSaved={async () => { setMessage("Adjustment recorded."); await loadInvoices(); }} />
+      )}
 
       {paymentInvoice && (
         <div className="modal-backdrop" role="presentation">
