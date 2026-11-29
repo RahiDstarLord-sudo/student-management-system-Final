@@ -852,6 +852,11 @@ function getMyFees(req, res) {
 }
 
 module.exports = {
+  toCents,
+  balanceCents,
+  localToday,
+  REDUCED_SQL,
+  REFUNDED_SQL,
   createAdjustment,
   createSemesterFees,
   listFeeTypes,

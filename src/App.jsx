@@ -16,6 +16,7 @@ import AttendanceReportsPage from "./AttendanceReportsPage";
 import ResultApprovalsPanel from "./ResultApprovalsPanel";
 import FeeReportsPage from "./FeeReportsPage";
 import AnnouncementsPage from "./AnnouncementsPage";
+import AdminDashboard from "./AdminDashboard";
 import { NotificationList, useUnreadNotifications } from "./NotificationCenter";
 import { printReceipt } from "./feeReceipt";
 import { SemesterFeeForm, AdjustmentDialog } from "./FeeAdjustments";
@@ -174,7 +175,6 @@ function App() {
   const [studentError, setStudentError] = useState("");
   const [studentDepartments, setStudentDepartments] = useState([]);
   const [studentCourses, setStudentCourses] = useState([]);
-  const [dashboardMetrics, setDashboardMetrics] = useState({ teachers: null, courses: null, attendance: null, activeStudents: null, pendingRegistrations: null, pendingLeaves: null, outstandingFees: null });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [currentStudentPage, setCurrentStudentPage] = useState(1);
@@ -257,55 +257,6 @@ function App() {
         setStudentCourses(Array.isArray(courseData) ? courseData : []);
       })
       .catch((error) => console.error("Failed to load student assignment options:", error));
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || user.role !== "admin") return;
-
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const load = async (path) => {
-      const response = await fetch(`${API_BASE}${path}`, { headers: authHeaders() });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Could not load dashboard data");
-      return data;
-    };
-
-    Promise.allSettled([
-      load("/teachers"),
-      load("/courses"),
-      load(`/attendance?date=${today}`),
-      load("/admin/registrations/pending"),
-      load("/leaves"),
-      load("/fees"),
-    ]).then(([teacherResult, courseResult, attendanceResult, pendingResult, leaveResult, feeResult]) => {
-      const teacherRows = teacherResult.status === "fulfilled" && Array.isArray(teacherResult.value) ? teacherResult.value : null;
-      const activeTeachers = teacherRows
-        ? teacherRows.filter((row) => String(row.status || "").toLowerCase() === "active" && String(row.registration_status || "approved").toLowerCase() === "approved").length
-        : null;
-      const pendingRegistrations = pendingResult.status === "fulfilled" && Array.isArray(pendingResult.value) ? pendingResult.value.length : null;
-      const pendingLeaves = leaveResult.status === "fulfilled" && Array.isArray(leaveResult.value)
-        ? leaveResult.value.filter((row) => row.status === "Pending").length
-        : null;
-      const outstandingFees = feeResult.status === "fulfilled" && Array.isArray(feeResult.value)
-        ? feeResult.value.reduce((sum, row) => sum + (Number(row.due) || 0), 0)
-        : null;
-      const courseRows = courseResult.status === "fulfilled" && Array.isArray(courseResult.value) ? courseResult.value : null;
-      let attendance = null;
-      if (attendanceResult.status === "fulfilled" && Array.isArray(attendanceResult.value)) {
-        const rows = attendanceResult.value;
-        const marked = rows.filter((row) => ["Present", "Absent", "Late"].includes(row.status));
-        attendance = marked.length ? Math.round((marked.filter((row) => row.status === "Present" || row.status === "Late").length / marked.length) * 1000) / 10 : null;
-      }
-      setDashboardMetrics({
-        teachers: activeTeachers,
-        courses: courseRows ? courseRows.length : null,
-        attendance,
-        pendingRegistrations,
-        pendingLeaves,
-        outstandingFees,
-      });
-    });
   }, [user]);
 
   /* -------------------- AUTHENTICATION -------------------- */
@@ -793,97 +744,9 @@ if (user.role !== "admin") {
           {activePage === "Dashboard" ? (
             <>
 
-              {/* Dashboard Statistics */}
+              {/* Dashboard: live figures from /api/dashboard/admin */}
 
-              <section className="metric-grid">
-                <Metric
-                  label="Active students"
-                  value={students.filter((item) => String(item.status || "").toLowerCase() === "active").length.toLocaleString("en-US")}
-                  change="Live records"
-                  detail={`${students.length.toLocaleString("en-US")} records in the student directory`}
-                  icon="ST"
-                />
-
-                <Metric
-                  label="Teaching staff"
-                  value={dashboardMetrics.teachers === null ? "—" : dashboardMetrics.teachers.toLocaleString("en-US")}
-                  change={dashboardMetrics.teachers === null ? "Unavailable" : "Live records"}
-                  detail={dashboardMetrics.teachers === null ? "Teacher summary could not be loaded" : "Active, approved teachers"}
-                  icon="TC"
-                />
-
-                <Metric
-                  label="Courses"
-                  value={dashboardMetrics.courses === null ? "—" : dashboardMetrics.courses.toLocaleString("en-US")}
-                  change={dashboardMetrics.courses === null ? "Unavailable" : "Live records"}
-                  detail={dashboardMetrics.courses === null ? "Course summary could not be loaded" : "Loaded from course records"}
-                  icon="CO"
-                />
-
-                <Metric
-                  label="Today's attendance"
-                  value={dashboardMetrics.attendance === null ? "—" : `${dashboardMetrics.attendance}%`}
-                  change={dashboardMetrics.attendance === null ? "No data" : "Live records"}
-                  detail={dashboardMetrics.attendance === null ? "No marked attendance records are available" : "Present and late records for today"}
-                  icon="AT"
-                />
-
-                <Metric
-                  label="Pending approvals"
-                  value={dashboardMetrics.pendingRegistrations === null ? "—" : dashboardMetrics.pendingRegistrations.toLocaleString("en-US")}
-                  change={dashboardMetrics.pendingRegistrations === null ? "Unavailable" : "Live records"}
-                  detail="Student and teacher registrations awaiting review"
-                  icon="ID"
-                />
-
-                <Metric
-                  label="Pending leave requests"
-                  value={dashboardMetrics.pendingLeaves === null ? "—" : dashboardMetrics.pendingLeaves.toLocaleString("en-US")}
-                  change={dashboardMetrics.pendingLeaves === null ? "Unavailable" : "Live records"}
-                  detail="Leave requests awaiting a decision"
-                  icon="LV"
-                />
-
-                <Metric
-                  label="Outstanding fees"
-                  value={dashboardMetrics.outstandingFees === null ? "—" : `৳${dashboardMetrics.outstandingFees.toLocaleString("en-BD")}`}
-                  change={dashboardMetrics.outstandingFees === null ? "Unavailable" : "Live records"}
-                  detail="Unpaid balance across all invoices"
-                  icon="FE"
-                />
-              </section>
-
-              {/* Academic insights */}
-
-              <section className="overview-grid">
-                <article className="surface enrollment-card">
-                  <div className="section-heading">
-                    <div>
-                      <h2>Academic overview</h2>
-                      <p>Verified information available from connected modules</p>
-                    </div>
-                  </div>
-                  <div className="dashboard-empty-state">
-                    <strong>{students.length.toLocaleString("en-US")}</strong>
-                    <span>Student records currently available</span>
-                    <p>Additional enrolment trends will appear when historical reporting data is connected.</p>
-                  </div>
-                </article>
-                <article className="surface attendance-card">
-                  <div className="section-heading">
-                    <div>
-                      <h2>Attendance summary</h2>
-                      <p>Today's attendance based on marked records</p>
-                    </div>
-                  </div>
-                  <div className="dashboard-empty-state">
-                    <strong>{dashboardMetrics.attendance === null ? "No data" : `${dashboardMetrics.attendance}%`}</strong>
-                    <span>{dashboardMetrics.attendance === null ? "No marked attendance records are available for today." : "Present and late attendance across today's marked records."}</span>
-                    <p>Open Attendance to review or update the underlying records.</p>
-                    <button className="button button-outline" onClick={() => selectPage("Attendance")}>Open attendance</button>
-                  </div>
-                </article>
-              </section>
+              <AdminDashboard Metric={Metric} onNavigate={selectPage} />
 
               {/* Recently Registered Students */}
 
@@ -950,24 +813,6 @@ if (user.role !== "admin") {
                   </div>
                 </article>
 
-                {/* Academic Session */}
-
-                <article className="surface session-card">
-                  <p>ACADEMIC CONFIGURATION</p>
-                  <h2>Greenfield University</h2>
-                  <span className="session-status">
-                    <i /> Management workspace
-                  </span>
-                  <div className="session-divider" />
-                  <div className="session-meta">
-                    <span>Academic session</span>
-                    <strong>Managed in Settings</strong>
-                  </div>
-                  <div className="session-meta">
-                    <span>Reporting</span>
-                    <strong>Live module data only</strong>
-                  </div>
-                </article>
               </section>
             </>
 
