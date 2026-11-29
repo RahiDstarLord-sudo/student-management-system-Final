@@ -846,3 +846,13 @@ Verification: backend tests and Vite production build run by the guarded PowerSh
 - No database migration, schema change or live database operation.
 - Verification: backend test suite and Vite production build executed by the guarded PowerShell block.
 - Runtime visual review remains pending; CSS implementation and build success do not constitute browser-level visual verification.
+
+
+<!-- TRACKER-UPDATE-2026-11-29-AN -->
+## Phase 13 — Block AN: Responsive and Mobile UI Fixes
+- Added small-screen Student Portal grid and content overflow safeguards.
+- Improved mobile card headings, list wrapping and narrow-screen spacing.
+- Corrected the shared reduced-motion CSS scroll-behavior property.
+- Preserved existing Admin and Teacher responsive layouts.
+- No database migration or live database operation.
+- Validation: backend tests and frontend production build executed before commit.

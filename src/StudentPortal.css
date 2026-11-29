@@ -897,3 +897,62 @@
 @media (max-width: 720px) {
   .sp-weekly-grid { grid-template-columns: 1fr; }
 }
+
+
+/* PHASE 13 BLOCK AN - MOBILE RESPONSIVE FIXES */
+@media (max-width: 680px) {
+  .sp-content {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .sp-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sp-grid-2 > *,
+  .sp-card {
+    min-width: 0;
+  }
+
+  .sp-card {
+    padding: 16px;
+  }
+
+  .sp-card-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .sp-list li {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .sp-header,
+  .sp-brand,
+  .sp-user {
+    min-width: 0;
+  }
+
+  .sp-user-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 380px) {
+  .sp-content {
+    padding: 16px 10px;
+  }
+
+  .sp-card {
+    padding: 14px;
+  }
+
+  .sp-title {
+    overflow-wrap: anywhere;
+  }
+}
