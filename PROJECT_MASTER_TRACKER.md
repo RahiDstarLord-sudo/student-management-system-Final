@@ -498,3 +498,10 @@ Not verified: whether the login code needs anything beyond the users row for an 
 Checked in the sandbox on MariaDB 10.11: both migrations apply twice without error; fresh-install then migrate gives 26 recorded and 94 foreign keys; deleting a student sets users.student_id to NULL and removes leave rows without being blocked; deleting a user removes messages addressed to it; a message from a non-existent sender is rejected; broadcast messages with a NULL recipient still work. backend/tests/migrations025_026.test.js keeps 025 on the key server.js does not manage and 026 to re-runnable ADD CONSTRAINT statements only.
 
 Deferred: leave_requests.teacher_id, teacher_profile_requests.teacher_id, timetable_entries.teacher_id and exam_results.entered_by. The data has no orphans, but whether the code stores teachers.id or users.id there is not yet confirmed.
+
+<!-- TRACKER-UPDATE-2026-11-29-M -->
+## Work Log — 2026-11-29 (migration 025 was not in git)
+
+Defect fixed: commit b30ddb5 left out backend/database/migrations/025_drop_duplicate_attendance_unique_key.sql because the .gitignore rule *duplicate* (line 62) matched its name. A fresh clone therefore had 026 without 025, and the migration runner stops on that sequence gap. .gitignore now ends with !backend/database/migrations/*.sql, so no rule can hide a migration file again; other files matching *duplicate* stay ignored. backend/tests/migrationsTracked.test.js fails if any migration file on disk is not tracked by git.
+
+Foreign keys still deferred: leave_requests.teacher_id, teacher_profile_requests.teacher_id, timetable_entries.teacher_id and exam_results.entered_by. A precheck stopped migration 027 because req.teacher is set in authMiddleware.js without reading the teachers table (it likely comes from the login token), so the source of these ids is being confirmed first.

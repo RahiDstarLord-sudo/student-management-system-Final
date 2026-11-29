@@ -61,3 +61,6 @@ backend/database/backups/
 *.before_*
 *duplicate*
 **/*backup*/
+
+# Migration files must always be tracked, whatever their name (a *duplicate* rule once hid 025).
+!backend/database/migrations/*.sql
