@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "./StudentPortal.css";
 import { API_ORIGIN } from "./services/apiConfig";
 import { printReceipt } from "./feeReceipt";
+import { AnnouncementList, NotificationList } from "./NotificationCenter";
 
 // Talks to the backend with the login token and returns the JSON answer
 async function api(path, options = {}) {
@@ -1926,6 +1927,14 @@ function NoticesTab() {
     <>
       <h2 className="sp-title">Messages & notices</h2>
       <p className="sp-sub">Official messages and announcements sent to your student account.</p>
+      <section className="sp-card">
+        <div className="sp-card-head"><h3>Announcements</h3></div>
+        <AnnouncementList />
+      </section>
+      <section className="sp-card">
+        <div className="sp-card-head"><h3>Notifications</h3></div>
+        <NotificationList />
+      </section>
       <section className="sp-card">
         <div className="sp-card-head">
           <div>

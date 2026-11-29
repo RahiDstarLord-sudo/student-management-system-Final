@@ -1,0 +1,17 @@
+/* Notifications and announcements (admin bell, student and teacher portals) */
+.nc-list ul, ul.nc-list { list-style: none; margin: 0; padding: 0; }
+.nc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; color: #5b6b73; font-size: 12px; }
+.nc-actions { display: flex; gap: 10px; }
+.nc-link { padding: 0; border: 0; background: none; color: #2f6f8f; font-size: 12px; font-weight: 600; cursor: pointer; }
+.nc-item { display: grid; gap: 3px; width: 100%; padding: 10px 0 10px 12px; border: 0; border-top: 1px solid #edf1f3; border-left: 3px solid transparent; background: none; color: #33444c; text-align: left; font-size: 13px; cursor: pointer; }
+.nc-item strong { font-weight: 600; }
+.nc-unread { border-left-color: #d27a5e; background: #fdf8f5; }
+.nc-unread strong { font-weight: 750; }
+.nc-meta { color: #7d8b92; font-size: 11px; }
+.nc-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #56646c; }
+.nc-body { color: #33444c; white-space: pre-wrap; }
+.nc-muted { color: #7d8b92; font-size: 12px; }
+.nc-error { color: #b03a2e; font-size: 12px; }
+.nc-subhead { margin: 16px 0 4px; color: #1c3d4e; font-size: 15px; }
+.nc-compact { width: 300px; max-height: 360px; overflow-y: auto; }
+.nc-compact .nc-item { font-size: 11px; }

@@ -5,6 +5,26 @@ const { writeAuditLog } = require("../utils/auditLogger");
 const { gradeForPercentage } = require("../utils/gradeScale");
 const { eligibleSql } = require("./examScheduleController");
 const { findUnapprovedCourses } = require("./resultApprovalController");
+const { notifyUsersBySql } = require("../utils/notify");
+
+// Tells each student with a result in the examination that results are out (never blocks publishing).
+async function notifyResultsPublished(examinationId) {
+  try {
+    const [exams] = await db.promise().query("SELECT name FROM examinations WHERE id = ?", [examinationId]);
+    const name = exams.length ? exams[0].name : "the examination";
+    await notifyUsersBySql(
+      db.promise(),
+      `SELECT u.id FROM exam_results r
+       INNER JOIN exam_courses ec ON ec.id = r.exam_course_id
+       INNER JOIN users u ON u.student_id = r.student_id AND u.role = 'student'
+       WHERE ec.examination_id = ?`,
+      [examinationId],
+      { title: "Results published", message: `Results of ${name} are published. Open Results to see your grades.`, type: "Result" }
+    );
+  } catch (err) {
+    console.error("Result notification error:", err.message);
+  }
+}
 
 // Examination courses where an eligible student has neither marks nor a recorded Absent or
 // Exempted participation.
@@ -225,6 +245,10 @@ function setExamResultsPublished(req, res) {
                     publishedBy: published ? (req.user?.id || null) : null,
                   },
                 });
+
+                if (published && !(oldPublication && Number(oldPublication.is_published))) {
+                  notifyResultsPublished(examinationId);
+                }
 
                 res.json({
                   success: true,

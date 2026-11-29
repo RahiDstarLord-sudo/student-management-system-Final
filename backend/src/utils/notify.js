@@ -41,4 +41,15 @@ function notifyTeacher(teacherId, notification) {
   );
 }
 
-module.exports = { insertNotification, notifyStudent, notifyTeacher };
+// One notification for every user returned by userSelectSql (a SELECT that returns an id column).
+// Runs on the given connection (inside a transaction) and resolves with the number written.
+async function notifyUsersBySql(connection, userSelectSql, params, { title, message, type = "General", noticeId = null }) {
+  const [result] = await connection.query(
+    `INSERT INTO notifications (user_id, notice_id, title, message, notification_type)
+     SELECT DISTINCT recipients.id, ?, ?, ?, ? FROM (${userSelectSql}) AS recipients`,
+    [noticeId, clip(title, 180), clip(message, 5000), clip(type, 40), ...params]
+  );
+  return result.affectedRows || 0;
+}
+
+module.exports = { insertNotification, notifyStudent, notifyTeacher, notifyUsersBySql };

@@ -4,6 +4,7 @@ import { API_BASE } from "./services/apiConfig";
 import TeacherMarksPanel from "./TeacherMarksPanel";
 import TeacherMessagesPanel from "./TeacherMessagesPanel";
 import TeacherLeavePanel from "./TeacherLeavePanel";
+import { TeacherNoticesPanel } from "./NotificationCenter";
 
 function localDateValue() {
   const now = new Date();
@@ -429,6 +430,7 @@ export default function TeacherPortal({ user, onLogout }) {
         <a href="#teacher-attendance">Attendance</a>
         <a href="#teacher-timetable">Timetable</a>
         <a href="#teacher-marks">Exam marks</a>
+        <a href="#teacher-notices">Notices</a>
         <a href="#teacher-messages">Messages</a>
         <a href="#teacher-leave">Leave</a>
         <a href="#teacher-profile">My profile</a>
@@ -991,6 +993,7 @@ export default function TeacherPortal({ user, onLogout }) {
           Greenfield University · Teacher Portal
         </footer>
         <TeacherMarksPanel />
+        <TeacherNoticesPanel />
         <TeacherMessagesPanel />
         <TeacherLeavePanel />
       </main>

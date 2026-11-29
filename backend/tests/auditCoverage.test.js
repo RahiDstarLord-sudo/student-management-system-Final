@@ -30,6 +30,10 @@ const AUDITED = [
   ["studentCourseSelectionController.js", "approveCourseSelectionRequest"],
   ["studentCourseSelectionController.js", "rejectCourseSelectionRequest"],
   ["studentSectionAllocationController.js", "updateAllocation"],
+  ["noticeController.js", "createNotice"],
+  ["noticeController.js", "updateNotice"],
+  ["noticeController.js", "publishNotice"],
+  ["noticeController.js", "archiveNotice"],
 ];
 
 for (const [file, name] of AUDITED) {

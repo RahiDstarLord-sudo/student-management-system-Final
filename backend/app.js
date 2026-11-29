@@ -28,6 +28,7 @@ const studentCourseSelectionRoutes = require("./src/routes/studentCourseSelectio
 const studentTimetableRoutes = require("./src/routes/studentTimetableRoutes");
 const studentExaminationRoutes = require("./src/routes/studentExaminationRoutes");
 const academicStructureRoutes = require("./src/routes/academicStructureRoutes");
+const noticeRoutes = require("./src/routes/noticeRoutes");
 
 
 const app = express();
@@ -88,6 +89,7 @@ app.use("/api/exam-results", examResultsWorkflowRoutes);
 app.use("/api/examinations", examMarksRoutes);
 app.use("/api", examResultRoutes);
 app.use("/api", messageRoutes);
+app.use("/api", noticeRoutes);
 app.use("/api", passwordRoutes);
 app.use("/api", authRoutes);
 app.use("/api", departmentRoutes);

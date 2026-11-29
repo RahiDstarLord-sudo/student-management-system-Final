@@ -15,6 +15,8 @@ import TeacherAvailabilityPage from "./TeacherAvailabilityPage";
 import AttendanceReportsPage from "./AttendanceReportsPage";
 import ResultApprovalsPanel from "./ResultApprovalsPanel";
 import FeeReportsPage from "./FeeReportsPage";
+import AnnouncementsPage from "./AnnouncementsPage";
+import { NotificationList, useUnreadNotifications } from "./NotificationCenter";
 import { printReceipt } from "./feeReceipt";
 import { SemesterFeeForm, AdjustmentDialog } from "./FeeAdjustments";
 
@@ -67,6 +69,7 @@ const navigation = [
       { label: "Fee Reports", icon: "FR" },
       { label: "Leave Requests", icon: "LV" },
       { label: "Messages", icon: "MS" },
+      { label: "Announcements", icon: "AN" },
       { label: "Settings", icon: "SE" },
     ],
   },
@@ -186,6 +189,8 @@ function App() {
 
   // Header dropdowns
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsSeen, setNotificationsSeen] = useState(0);
+  const unreadNotifications = useUnreadNotifications(notificationsSeen);
   const [profileOpen, setProfileOpen] = useState(false);
 
   // Authentication
@@ -694,16 +699,14 @@ if (user.role !== "admin") {
                   setProfileOpen(false);
                 }}
               >
-                {"\u25C9"}<i />
+                {"\u25C9"}{unreadNotifications > 0 && <i />}
               </button>
 
               {notificationsOpen && (
-                <div className="dropdown">
+                <div className="dropdown" style={{ width: "auto" }}>
                   <strong>Notifications</strong>
-                  <p>System notifications</p>
-                  <div className="dropdown-row">
-                    <span>No notification feed is connected yet.</span>
-                  </div>
+                  <p>Your latest notifications</p>
+                  <NotificationList compact onChange={() => setNotificationsSeen((n) => n + 1)} />
                 </div>
               )}
             </div>
@@ -1155,6 +1158,9 @@ if (user.role !== "admin") {
 
           ) : activePage === "Messages" ? (
             <MessagesPage />
+
+          ) : activePage === "Announcements" ? (
+            <AnnouncementsPage />
 
           ) : activePage === "Settings" ? (
             <SettingsPage user={user} onLogout={logout} />
