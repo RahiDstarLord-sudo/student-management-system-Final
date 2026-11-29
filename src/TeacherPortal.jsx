@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./TeacherPortal.css";
 import { API_BASE } from "./services/apiConfig";
+import TeacherMarksPanel from "./TeacherMarksPanel";
 
 function localDateValue() {
   const now = new Date();
@@ -425,6 +426,7 @@ export default function TeacherPortal({ user, onLogout }) {
         <a href="#teacher-students">My students</a>
         <a href="#teacher-attendance">Attendance</a>
         <a href="#teacher-timetable">Timetable</a>
+        <a href="#teacher-marks">Exam marks</a>
         <a href="#teacher-profile">My profile</a>
       </nav>
 
@@ -983,6 +985,7 @@ export default function TeacherPortal({ user, onLogout }) {
         <footer className="teacher-portal-footer">
           Greenfield University · Teacher Portal
         </footer>
+        <TeacherMarksPanel />
       </main>
     </div>
   );

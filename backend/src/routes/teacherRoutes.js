@@ -21,6 +21,12 @@ const {
 } = require("../controllers/teacherController");
 
 const {
+  getMyExamCourses,
+  getMyExamCourseStudents,
+  saveMyExamMark,
+} = require("../controllers/teacherMarksController");
+
+const {
   requireAuth,
   requireTeacher,
   requireRole,
@@ -38,6 +44,9 @@ router.get("/me", requireAuth, requireTeacher, getMyTeacherProfile);
 router.get("/me/courses", requireAuth, requireTeacher, getMyTeacherCourses);
 router.get("/me/students", requireAuth, requireTeacher, getMyTeacherStudents);
 router.get("/me/timetable", requireAuth, requireTeacher, getMyTeacherTimetable);
+router.get("/me/exam-courses", requireAuth, requireTeacher, getMyExamCourses);
+router.get("/me/exam-courses/:examCourseId/students", requireAuth, requireTeacher, getMyExamCourseStudents);
+router.put("/me/exam-courses/:examCourseId/marks", requireAuth, requireTeacher, saveMyExamMark);
 
 // Teacher course assignment management
 router.get(
