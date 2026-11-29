@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
 Last updated: 2026-11-29
-Status: ACTIVE DEVELOPMENT — main at b1918c8 (Block AJ pushed to origin/main)
+Status: ACTIVE DEVELOPMENT — main at 5478282 (Block AL pushed to origin/main)
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -25,7 +25,7 @@ Source of truth: Current source code + observed test output + verified database 
 | Migrations | backend/database/migrations |
 | Development OS | Windows / PowerShell |
 | Git branch | main |
-| Last confirmed HEAD | b1918c8 (main, pushed to origin/main) |
+| Last confirmed HEAD | 5478282 (main, pushed to origin/main) |
 | Remote | origin/main (github.com/RahiDstarLord-sudo/student-management-system-Final) |
 
 Architecture: React SPA -> Express REST API -> MySQL/MariaDB.
@@ -88,6 +88,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
 | DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
 | UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; corrected StudentPortal encoding | No schema change | Route-level dynamic imports and readable Unicode labels | Backend suite + production build (PowerShell) | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
+| UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
@@ -832,3 +833,16 @@ Next: Phase 13 - global UI/UX consistency, including StudentPortal mojibake fixe
 Fixed the known mojibake sequences in src/StudentPortal.jsx (em dash, ellipsis, arrows and middle dot) without changing dashboard logic or institutional data. Updated src/App.jsx to load student and teacher portals, registration, dashboard and large administrator feature pages with React.lazy and Suspense. This defers page bundles until the corresponding role/page is opened instead of shipping the full application in the initial JavaScript chunk. Existing routes, authorization and API calls are unchanged.
 
 Verification: backend tests and Vite production build run by the guarded PowerShell block. The Vite chunk-size warning must be reviewed from the actual Windows build output; if a remaining chunk is above 500 kB, the next Phase 13 block will split the remaining shared module rather than raising the warning limit. No database migration or live database operation.
+
+
+<!-- TRACKER-UPDATE-2026-11-29-AM -->
+## Work Log — 2026-11-29 (Phase 13, Block AM: shared UI foundations; no migration)
+
+- Added src/ui-foundations.css as a shared global stylesheet.
+- Added consistent inherited typography and responsive sizing for common controls and media.
+- Added visible keyboard focus indicators and disabled-control cursor behaviour.
+- Added reduced-motion support for users who prefer less animation.
+- Imported the stylesheet from src/App.jsx without changing the existing lazy-loaded routes.
+- No database migration, schema change or live database operation.
+- Verification: backend test suite and Vite production build executed by the guarded PowerShell block.
+- Runtime visual review remains pending; CSS implementation and build success do not constitute browser-level visual verification.

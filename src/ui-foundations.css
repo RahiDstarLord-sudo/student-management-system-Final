@@ -1,0 +1,35 @@
+/* Shared UI foundations — Phase 13 Block AM */
+
+/* Preserve each component's existing visual design while improving consistency. */
+:where(button, input, select, textarea) {
+  font: inherit;
+  max-width: 100%;
+}
+
+:where(button, input, select, textarea, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring, #2563eb);
+  outline-offset: 2px;
+}
+
+:where(button, [role="button"], input, select, textarea):disabled {
+  cursor: not-allowed;
+}
+
+:where(img, video, canvas, svg) {
+  max-width: 100%;
+}
+
+:where(table) {
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behaviour: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

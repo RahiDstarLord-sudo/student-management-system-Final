@@ -2,6 +2,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { API_BASE } from "./services/apiConfig";
 import "./App.css";
+import "./ui-foundations.css";
 /* BLOCK-AL-UIX-CODE-SPLIT */
 const StudentPortal = lazy(() => import("./StudentPortal"));
 const TeacherPortal = lazy(() => import("./TeacherPortal"));
