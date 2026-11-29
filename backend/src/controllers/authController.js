@@ -236,7 +236,7 @@ function login(req, res) {
             );
 
             const token = jwt.sign(
-              { id: user.id },
+              { id: user.id, jti: crypto.randomUUID() },
               JWT_SECRET,
               { expiresIn: `${SESSION_HOURS}h` }
             );

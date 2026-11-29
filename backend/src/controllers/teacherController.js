@@ -63,11 +63,11 @@ function generateTemporaryPassword() {
 
 function sendTeacherList(res) {
   db.query(
-    `SELECT t.id, t.teacher_id, t.name, t.email, t.phone, t.department,
+    `SELECT t.id, t.teacher_id, t.name, t.email, t.phone, t.department, t.department_id,
             t.designation, t.status, t.registration_status, tc.course_id,
             c.course_code, c.course_name
      FROM teachers t
-     LEFT JOIN teacher_courses tc ON tc.teacher_id = t.id
+     LEFT JOIN teacher_courses tc ON tc.teacher_id = t.id AND tc.status = 'Active'
      LEFT JOIN courses c ON c.id = tc.course_id
      ORDER BY t.name ASC, c.course_code ASC`,
     (err, rows) => {
@@ -90,6 +90,7 @@ function sendTeacherList(res) {
             email: row.email,
             phone: row.phone || "",
             department: row.department,
+            department_id: row.department_id,
             designation: row.designation,
              status: row.status,
              registration_status: row.registration_status,
@@ -97,7 +98,7 @@ function sendTeacherList(res) {
           });
         }
 
-        if (row.course_id) {
+        if (row.course_id && !teacherMap.get(row.id).courses.some((course) => course.id === row.course_id)) {
           teacherMap.get(row.id).courses.push({
             id: row.course_id,
             course_code: row.course_code,
@@ -116,158 +117,175 @@ function getTeachers(req, res) {
 }
 
 
-function updateTeacher(req, res) {
-  const teacher = getTeacherPayload(req.body || {});
-
-  if (teacher.error) {
-    return res.status(400).json({
-      error: teacher.error,
-    });
+async function updateTeacher(req, res) {
+  const recordId = Number(req.params.id);
+  const body = req.body || {};
+  if (!Number.isInteger(recordId) || recordId <= 0) {
+    return res.status(400).json({ error: "A valid teacher is required" });
   }
 
-  db.query(
-    `SELECT id, teacher_id, name, email, phone, department, designation, status
-     FROM teachers
-     WHERE id = ?`,
-    [req.params.id],
-    (findErr, foundRows) => {
-      if (findErr) {
-        console.error(findErr);
+  let connection;
+  try {
+    connection = await db.promise().getConnection();
+    await connection.beginTransaction();
+    const fail400 = async (error, code = 400) => {
+      await connection.rollback();
+      return res.status(code).json({ error });
+    };
 
-        return res.status(500).json({
-          error: "Could not find teacher",
-        });
+    const [foundRows] = await connection.query(
+      `SELECT id, teacher_id, user_id, name, email, phone, department, department_id, designation, status, registration_status
+       FROM teachers WHERE id = ? LIMIT 1 FOR UPDATE`,
+      [recordId]
+    );
+    if (!foundRows.length) return fail400("Teacher not found", 404);
+    const current = foundRows[0];
+
+    let departmentName = current.department;
+    let departmentId = current.department_id == null ? null : Number(current.department_id);
+    if (body.departmentId !== undefined && body.departmentId !== null && body.departmentId !== "") {
+      const requested = Number(body.departmentId);
+      if (!Number.isInteger(requested) || requested <= 0) return fail400("Select a valid department");
+      const [departmentRows] = await connection.query("SELECT id, department_name, status FROM departments WHERE id = ? LIMIT 1", [requested]);
+      if (!departmentRows.length || (departmentRows[0].status !== "Active" && requested !== departmentId)) {
+        return fail400("Select an active department");
       }
-
-      if (!foundRows.length) {
-        return res.status(404).json({
-          error: "Teacher not found",
-        });
-      }
-
-      db.query(
-        `UPDATE teachers
-         SET teacher_id = ?, name = ?, email = ?, phone = ?, department = ?,
-             designation = ?, status = ?
-         WHERE id = ?`,
-        [
-          teacher.teacherId,
-          teacher.name,
-          teacher.email,
-          teacher.phone || null,
-          teacher.department,
-          teacher.designation,
-          teacher.status,
-          req.params.id,
-        ],
-        (updateErr) => {
-          if (updateErr) {
-            if (updateErr.code === "ER_DUP_ENTRY") {
-              return res.status(409).json({
-                error: "Teacher ID or email already exists",
-              });
-            }
-
-            console.error(updateErr);
-
-            return res.status(500).json({
-              error: "Could not update teacher",
-            });
-          }
-
-          writeAuditLog(req, {
-            action: "TEACHER_UPDATED",
-            entityType: "teacher",
-            entityId: req.params.id,
-            oldValues: foundRows[0],
-            newValues: {
-              teacherId: teacher.teacherId,
-              name: teacher.name,
-              email: teacher.email,
-              phone: teacher.phone,
-              department: teacher.department,
-              designation: teacher.designation,
-              status: teacher.status,
-            },
-          });
-
-          return sendTeacherList(res);
-        }
-      );
+      departmentName = departmentRows[0].department_name;
+      departmentId = requested;
+    } else if (body.department !== undefined && String(body.department || "").trim() !== String(current.department || "").trim()) {
+      return fail400("Choose the department from the departments list (departmentId)");
     }
-  );
+
+    // Fields left out keep their current value, so a status-only change is possible.
+    const keep = (field, value) => (body[field] === undefined ? value : body[field]);
+    const teacher = getTeacherPayload({
+      teacherId: keep("teacherId", current.teacher_id),
+      name: keep("name", current.name),
+      email: keep("email", current.email),
+      phone: keep("phone", current.phone || ""),
+      designation: keep("designation", current.designation),
+      department: departmentName,
+      status: keep("status", current.status),
+    });
+    if (teacher.error) return fail400(teacher.error);
+    if (teacher.teacherId !== current.teacher_id) {
+      return fail400("The teacher ID is issued at registration and cannot be changed");
+    }
+    if (teacher.status === "Active" && current.registration_status !== "approved") {
+      return fail400("Only an approved teacher can be set Active; approve the registration first");
+    }
+
+    if (current.user_id && teacher.email !== String(current.email || "").toLowerCase()) {
+      const [taken] = await connection.query("SELECT id FROM users WHERE LOWER(email) = ? AND id <> ? LIMIT 1", [teacher.email, current.user_id]);
+      if (taken.length) return fail400("This email is already used by another account", 409);
+    }
+
+    await connection.query(
+      `UPDATE teachers
+       SET name = ?, email = ?, phone = ?, department = ?, department_id = ?, designation = ?, status = ?
+       WHERE id = ?`,
+      [teacher.name, teacher.email, teacher.phone || null, departmentName, departmentId, teacher.designation, teacher.status, recordId]
+    );
+    // Login matches the teacher record by email, so the login account keeps the same email.
+    if (current.user_id) {
+      await connection.query("UPDATE users SET email = ? WHERE id = ? AND role = 'teacher'", [teacher.email, current.user_id]);
+    }
+    await connection.commit();
+
+    writeAuditLog(req, {
+      action: "TEACHER_UPDATED",
+      entityType: "teacher",
+      entityId: recordId,
+      oldValues: current,
+      newValues: {
+        teacherId: teacher.teacherId,
+        name: teacher.name,
+        email: teacher.email,
+        phone: teacher.phone,
+        department: departmentName,
+        departmentId,
+        designation: teacher.designation,
+        status: teacher.status,
+      },
+    });
+
+    return sendTeacherList(res);
+  } catch (err) {
+    if (connection) await connection.rollback().catch(() => {});
+    if (err.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ error: "Teacher ID or email already exists" });
+    }
+    console.error("Teacher update error:", err);
+    return res.status(500).json({ error: "Could not update teacher" });
+  } finally {
+    if (connection) connection.release();
+  }
 }
 
-function deleteTeacher(req, res) {
-  db.query(
-    `SELECT id, teacher_id, name, email, phone, department, designation, status
-     FROM teachers
-     WHERE id = ?`,
-    [req.params.id],
-    (findErr, rows) => {
-      if (findErr) {
-        console.error(findErr);
+// Records that keep a teacher's history. A teacher with any of them, or with a login account,
+// is set Inactive instead of being deleted.
+const TEACHER_HISTORY_CHECKS = [
+  ["course assignments", "SELECT COUNT(*) AS n FROM teacher_courses WHERE teacher_id = ?", "id"],
+  ["timetable entries", "SELECT COUNT(*) AS n FROM timetable_entries WHERE teacher_id = ?", "id"],
+  ["availability entries", "SELECT COUNT(*) AS n FROM teacher_availability WHERE teacher_id = ?", "id"],
+  ["leave requests", "SELECT COUNT(*) AS n FROM leave_requests WHERE teacher_id = ?", "id"],
+  ["profile requests", "SELECT COUNT(*) AS n FROM teacher_profile_requests WHERE teacher_id = ?", "id"],
+  ["approved profile", "SELECT COUNT(*) AS n FROM teacher_profiles WHERE teacher_id = ?", "teacher_id"],
+  ["documents", "SELECT COUNT(*) AS n FROM teacher_documents WHERE teacher_id = ?", "teacher_id"],
+  ["qualifications", "SELECT COUNT(*) AS n FROM teacher_qualifications WHERE teacher_id = ?", "teacher_id"],
+];
 
-        return res.status(500).json({
-          error: "Could not find teacher",
-        });
-      }
+async function deleteTeacher(req, res) {
+  const recordId = Number(req.params.id);
+  if (!Number.isInteger(recordId) || recordId <= 0) {
+    return res.status(400).json({ error: "A valid teacher is required" });
+  }
 
-      const oldTeacher = rows[0];
-
-      if (!oldTeacher) {
-        return res.status(404).json({
-          error: "Teacher not found",
-        });
-      }
-
-      db.query(
-        "DELETE FROM teacher_courses WHERE teacher_id = ?",
-        [req.params.id],
-        (assignmentErr) => {
-          if (assignmentErr) {
-            console.error(assignmentErr);
-
-            return res.status(500).json({
-              error: "Could not remove teacher course assignments",
-            });
-          }
-
-          db.query(
-            "DELETE FROM teachers WHERE id = ?",
-            [req.params.id],
-            (err, result) => {
-              if (err) {
-                console.error(err);
-
-                return res.status(500).json({
-                  error: "Could not delete teacher",
-                });
-              }
-
-              if (!result.affectedRows) {
-                return res.status(404).json({
-                  error: "Teacher not found",
-                });
-              }
-
-              writeAuditLog(req, {
-                action: "TEACHER_DELETED",
-                entityType: "teacher",
-                entityId: req.params.id,
-                oldValues: oldTeacher,
-              });
-
-              return res.json({
-                success: true,
-                message: "Teacher deleted successfully",
-              });
-            }
-          );
-        }
-      );
+  let connection;
+  try {
+    connection = await db.promise().getConnection();
+    await connection.beginTransaction();
+    const [rows] = await connection.query(
+      `SELECT id, teacher_id, user_id, name, email, phone, department, designation, status
+       FROM teachers WHERE id = ? LIMIT 1 FOR UPDATE`,
+      [recordId]
+    );
+    const oldTeacher = rows[0];
+    if (!oldTeacher) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Teacher not found" });
     }
-  );
+
+    const kept = [];
+    if (oldTeacher.user_id) kept.push("a login account");
+    for (const [label, sql, key] of TEACHER_HISTORY_CHECKS) {
+      const [countRows] = await connection.query(sql, [oldTeacher[key]]);
+      if (Number(countRows[0].n) > 0) kept.push(label);
+    }
+    if (kept.length) {
+      await connection.rollback();
+      return res.status(409).json({
+        error: `This teacher has ${kept.join(", ")}. Set the status to Inactive instead, so the history is kept.`,
+      });
+    }
+
+    await connection.query("DELETE FROM teachers WHERE id = ?", [recordId]);
+    await connection.commit();
+
+    writeAuditLog(req, {
+      action: "TEACHER_DELETED",
+      entityType: "teacher",
+      entityId: recordId,
+      oldValues: oldTeacher,
+    });
+    return res.json({ success: true, message: "Teacher deleted successfully" });
+  } catch (err) {
+    if (connection) await connection.rollback().catch(() => {});
+    console.error("Teacher delete error:", err);
+    return res.status(500).json({ error: "Could not delete teacher" });
+  } finally {
+    if (connection) connection.release();
+  }
 }
 
 function getTeacherCourseAssignments(req, res) {
@@ -863,8 +881,8 @@ function getMyTeacherProfileForEdit(req, res) {
             p.profile_data, r.id AS request_id, r.status AS request_status, r.admin_note
      FROM teachers t
      LEFT JOIN teacher_profiles p ON p.teacher_id = t.teacher_id
-     LEFT JOIN teacher_profile_requests r ON r.teacher_id = t.id AND r.status = 'Pending'
-     WHERE t.id = ? ORDER BY r.created_at DESC LIMIT 1`,
+     LEFT JOIN teacher_profile_requests r ON r.teacher_id = t.id
+     WHERE t.id = ? ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
     [teacherId],
     (err, rows) => {
       if (err) {

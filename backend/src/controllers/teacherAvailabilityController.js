@@ -24,8 +24,8 @@ function validatePayload(body) {
   if (!DAYS.includes(day))
     return { error: "Invalid day of week." };
 
-  if (!/^\d{2}:\d{2}(:\d{2})?$/.test(start || "") ||
-      !/^\d{2}:\d{2}(:\d{2})?$/.test(end || ""))
+  const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+  if (!CLOCK_TIME.test(start || "") || !CLOCK_TIME.test(end || ""))
     return { error: "Valid start and end times are required." };
 
   if (start >= end)

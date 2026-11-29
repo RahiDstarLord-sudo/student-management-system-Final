@@ -3055,11 +3055,13 @@ function TeacherManagementPage() {
     email: "",
     phone: "",
     department: "",
+    departmentId: "",
     designation: "",
     status: "Active",
   };
 
   const [teachers, setTeachers] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [courses, setCourses] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
@@ -3088,11 +3090,13 @@ function TeacherManagementPage() {
     setLoading(true);
     setError("");
     try {
-      const [teacherRows, courseRows] = await Promise.all([
+      const [teacherRows, courseRows, departmentRows] = await Promise.all([
         request("/teachers"),
         request("/courses"),
+        request("/departments").catch(() => []),
       ]);
       setTeachers(Array.isArray(teacherRows) ? teacherRows : []);
+      setDepartments(Array.isArray(departmentRows) ? departmentRows : []);
       setCourses(Array.isArray(courseRows) ? courseRows : []);
     } catch (err) {
       setError(err.message);
@@ -3120,6 +3124,7 @@ function TeacherManagementPage() {
       email: teacher.email,
       phone: teacher.phone || "",
       department: teacher.department,
+      departmentId: teacher.department_id ? String(teacher.department_id) : "",
       designation: teacher.designation,
       status: teacher.status,
     });
@@ -3130,6 +3135,41 @@ function TeacherManagementPage() {
 
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function deleteTeacher() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setError("");
+    try {
+      await request(`/teachers/${deleteTarget.id}`, { method: "DELETE" });
+      setMessage("Teacher deleted successfully.");
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeleteTarget(null);
+      setSaving(false);
+    }
+  }
+
+  async function deactivateTeacher() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setError("");
+    try {
+      await request(`/teachers/${deleteTarget.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: "Inactive" }),
+      });
+      setMessage(`${deleteTarget.name} is now Inactive and can no longer sign in.`);
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeleteTarget(null);
+      setSaving(false);
+    }
   }
 
 
@@ -3237,8 +3277,9 @@ async function saveTeacher(event) {
               <span>Teacher ID</span>
               <input
                 required
+                readOnly
+                title="Issued at registration; it cannot be changed"
                 value={form.teacherId}
-                onChange={(event) => updateField("teacherId", event.target.value)}
                 placeholder="e.g. TCH-001"
               />
             </label>
@@ -3271,12 +3312,17 @@ async function saveTeacher(event) {
             </label>
             <label className="teacher-field">
               <span>Department</span>
-              <input
-                required
-                value={form.department}
-                onChange={(event) => updateField("department", event.target.value)}
-                placeholder="e.g. Computer Science"
-              />
+              <select
+                value={form.departmentId}
+                onChange={(event) => updateField("departmentId", event.target.value)}
+              >
+                <option value="">{form.departmentId ? "Select department" : `Keep "${form.department}"`}</option>
+                {departments
+                  .filter((item) => item.status === "Active" || String(item.id) === String(form.departmentId))
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>{item.department_code} — {item.department_name}</option>
+                  ))}
+              </select>
             </label>
             <label className="teacher-field">
               <span>Designation</span>
@@ -3400,17 +3446,21 @@ async function saveTeacher(event) {
       {deleteTarget && (
         <div className="teacher-modal-overlay" onClick={() => setDeleteTarget(null)}>
           <section className="teacher-delete-modal" onClick={(event) => event.stopPropagation()}>
-            <h3>Delete teacher?</h3>
+            <h3>Remove teacher?</h3>
             <p>
-              This will permanently delete <strong>{deleteTarget.name}</strong> and remove
-              their course assignments.
+              Setting <strong>{deleteTarget.name}</strong> Inactive stops sign-in and keeps their
+              assignments, timetable and history. A teacher with a login account or any record
+              cannot be deleted.
             </p>
             <div className="teacher-form-actions">
               <button type="button" className="button button-outline" onClick={() => setDeleteTarget(null)}>
                 Cancel
               </button>
-              <button type="button" className="button button-primary" onClick={deleteTeacher} disabled={saving}>
-                {saving ? "Deleting..." : "Delete teacher"}
+              <button type="button" className="button button-outline" onClick={deleteTeacher} disabled={saving}>
+                Delete permanently
+              </button>
+              <button type="button" className="button button-primary" onClick={deactivateTeacher} disabled={saving || deleteTarget.status === "Inactive"}>
+                {saving ? "Saving..." : "Set Inactive"}
               </button>
             </div>
           </section>

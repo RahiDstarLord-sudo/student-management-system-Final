@@ -72,10 +72,10 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | STUD-06 | Student course selection | Verified in sandbox | StudentPortal | Migration 020 | Sandbox HTTP: offered courses per semester, wrong department/semester 400, duplicate pending 409, already selected courses skipped | courseSelectionRequests, courseSelectionDuplicates tests | TESTING |
 | STUD-07 | Student section allocation | Implemented | Academic Structure page | student_enrollments.section_id | Partial | Input validation tests (2026-11-29) | IMPLEMENTED — NOT TESTED |
 | STUD-08 | Admin course selection requests | Verified in sandbox | CourseRequestsPage (reason prompt on reject) | Migration 020 | Sandbox HTTP: approve creates selections and enrollment, second review 409, reject stores the reason | courseSelectionDuplicates.test.js | TESTING |
-| TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Partial | Auth route tested | IMPLEMENTED — NOT TESTED |
-| TEACH-02 | Teacher profile approval | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Sandbox HTTP | teacherManagement.test.js | IMPLEMENTED — SANDBOX VERIFIED |
+| TEACH-02 | Teacher profile approval | Implemented | Admin page exists; portal shows the latest decision | Existing schema | Sandbox HTTP | Sandbox HTTP | IMPLEMENTED — SANDBOX VERIFIED |
 | TEACH-03 | Teacher course assignment | Implemented (section_id from Academic Structure) | Section select per semester | Migration 017 | Sandbox HTTP | teacherAssignmentSection.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| TEACH-04 | Teacher availability CRUD | Implemented | Page exists | Migration 018 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| TEACH-04 | Teacher availability CRUD | Implemented (clock times validated) | Page exists | Migration 018 | Sandbox HTTP | teacherManagement.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | COURSE-01 | Course CRUD | Semester must belong to the course department (create and update) | Present in app | Existing schema | Sandbox HTTP verified | courseContext.test.js | TESTING |
 | ATT-01 | Attendance CRUD/session workflow | Implemented | Present in app | Migration 006 | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | EXAM-01 | Examination CRUD | Implemented | Admin page exists | Migration 007 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
@@ -580,3 +580,20 @@ src/TeacherCourseAssignmentsPage.jsx: the Section field is a select of the semes
 Sandbox HTTP against backend/app.js (fresh-install database): free text 400, another semester's section 400, unknown section 400, section without semester 400, inactive section 400, valid section 201 with section_id stored, duplicate 409, move to another semester keeping the old section 400, status-only update keeps the section, a legacy free-text row keeps its text, teacher cannot assign (403), teacher reads own courses (200). backend/tests/teacherAssignmentSection.test.js; frontend build passes.
 
 .gitignore: backend/tests/*.test.js is always tracked (the *duplicate* rule had hidden courseSelectionDuplicates.test.js from f3a3ef3); backend/tests/migrationsTracked.test.js now also checks the test files.
+
+<!-- TRACKER-UPDATE-2026-11-29-U -->
+## Work Log — 2026-11-29 (Phase 5: teacher status, profile approval, availability)
+
+Defect fixed: the Teachers page Delete button opened a dialog that called an undefined deleteTeacher function, so the admin page failed. The backend delete first removed all course assignments and then the teacher, outside a transaction; a teacher with timetable entries or an approved profile then failed with 500 after the assignments were already gone. DELETE /api/teachers/:id now runs in one transaction and refuses (409) a teacher with a login account or any course assignment, timetable entry, availability, leave, profile request, approved profile, document or qualification, naming what is kept. The dialog offers Set Inactive (sign-in stops, history stays) and Delete permanently (only for a record with nothing attached).
+
+Defect fixed: editing a teacher's email changed teachers.email but not the login account, and login matches the two, so the teacher could no longer sign in. The update now runs in a transaction, refuses an email used by another account (409) and updates users.email with it.
+
+Defect fixed: the Department field was free text and did not update teachers.department_id. It is now a select of active departments; the API takes departmentId and stores the department name and id. The teacher ID (issued at registration) cannot be changed (400). Only an approved teacher can be set Active (400). Fields left out keep their value, so a status-only change works. The teacher list shows only active assignments, each course once, and returns department_id.
+
+Defect fixed: the teacher portal is built to show the latest profile decision and the admin note, but the API returned only a pending request, so a rejection note never reached the teacher. GET /api/teachers/me/profile now returns the latest request.
+
+Defect fixed: availability accepted times such as 25:00 or 09:75. Times must now be real clock times (00:00 to 23:59).
+
+Defect fixed: two sign-ins of one account within the same second produced the same token and a duplicate session hash (500). Each token now carries a random jti.
+
+Sandbox HTTP against backend/app.js (fresh-install database), 31 checks: teacher ID change 400, free-text or unknown department 400, email of another account 409, pending teacher set Active 400, department and email change stored on both records and the teacher signs in with the new email, status-only Inactive stops requests and sign-in (403) and Active restores them, delete with a login account 409, delete of an empty record 200 then 404, profile submit 201 and second pending 409, reject with note 200 and the teacher sees Rejected with the note, review again 404, resubmit and approve updates the teacher's name and phone, availability create, overlap 409, 25:00 and 09:75 400, teacher cannot manage availability 403, availability for an inactive teacher 400. backend/tests/teacherManagement.test.js; frontend build passes.
