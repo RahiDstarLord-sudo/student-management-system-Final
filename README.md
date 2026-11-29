@@ -105,7 +105,7 @@ Frontend: `VITE_API_BASE` (for example `https://api.example.edu/api`) is read at
 
 Checks before a release: `npm test` in `backend` (all tests must pass) and `npm run build` in the root.
 
-Known limitation: some tables (see section 7 of `PROJECT_MASTER_TRACKER.md`) are still created by `backend/server.js` at startup rather than by a migration, so a brand new database cannot be built from the migration files alone. Use the existing database or the provided backup for a new installation.
+New installation: create an empty `greenfield_college` database, then run `node scripts/migrate.js fresh-install` from `backend`, then `npm run db:migrate`. `fresh-install` refuses a database that already has tables. It loads `backend/schema` (all tables, the `teacher_courses` triggers, and the roles and permissions) and records migrations 001-024 as baseline without running them; later migrations then run normally. The first admin account is not created by it.
 
 ## Security and project hygiene
 

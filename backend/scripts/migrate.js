@@ -8,6 +8,10 @@ require("dotenv").config({ path: path.resolve(__dirname, "..", ".env") });
 const MIGRATIONS_DIR = path.resolve(__dirname, "..", "database", "migrations");
 const LOCK_NAME = "greenfield_college_schema_migrations";
 const EXPECTED_DATABASE = "greenfield_college";
+const SCHEMA_DIR = path.resolve(__dirname, "..", "schema");
+// The baseline in backend/schema is the database after migrations 001-024.
+const BASELINE_COVERS = 24;
+const BASELINE_FILES = ["baseline_schema.sql", "baseline_triggers.sql", "baseline_reference_data.sql"];
 
 function getMigrationFiles() {
   return fs.readdirSync(MIGRATIONS_DIR)
@@ -73,8 +77,8 @@ async function main() {
   if (databaseName !== EXPECTED_DATABASE) {
     throw new Error(`This migration runner is restricted to ${EXPECTED_DATABASE}.`);
   }
-  if (!["status", "baseline-existing", "migrate"].includes(command)) {
-    throw new Error("Supported commands: status, baseline-existing, migrate.");
+  if (!["status", "baseline-existing", "migrate", "fresh-install"].includes(command)) {
+    throw new Error("Supported commands: status, baseline-existing, migrate, fresh-install.");
   }
 
   const files = getMigrationFiles();
@@ -102,6 +106,64 @@ async function main() {
 
     if (dbRows[0].database_name !== EXPECTED_DATABASE) {
       throw new Error("Connected database does not match the protected project database.");
+    }
+
+    if (command === "fresh-install") {
+      if (files.length < BASELINE_COVERS || !files[BASELINE_COVERS - 1].startsWith("024_")) {
+        throw new Error("The schema baseline covers migrations 001-024; those files must be present.");
+      }
+
+      const [lockRows] = await connection.query(
+        "SELECT GET_LOCK(?, 10) AS acquired", [LOCK_NAME]
+      );
+      if (Number(lockRows[0].acquired) !== 1) throw new Error("Could not acquire migration lock.");
+      lockAcquired = true;
+
+      const [objectRows] = await connection.query(
+        `SELECT (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE())
+              + (SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()) AS n`
+      );
+      if (Number(objectRows[0].n) > 0) {
+        throw new Error("fresh-install only runs on an empty database, and this one already has tables. Nothing was changed.");
+      }
+
+      console.log("\n========== FRESH INSTALL ==========");
+      for (const file of BASELINE_FILES) {
+        const text = fs.readFileSync(path.join(SCHEMA_DIR, file), "utf8");
+        const statements = file === "baseline_schema.sql"
+          ? [text]
+          : text.split(/^-- @@statement\s*$/m).slice(1).map((part) => part.trim()).filter(Boolean);
+        for (const sql of statements) {
+          try {
+            await connection.query(sql);
+          } catch (error) {
+            console.error(`FAILED | ${file} | ${error.message}`);
+            console.error("The database is partly built. Drop and recreate it (it was empty), then run fresh-install again.");
+            throw error;
+          }
+        }
+        console.log(`LOADED | ${file} | ${statements.length} statement(s)`);
+      }
+
+      await ensureHistoryTable(connection);
+      await connection.beginTransaction();
+      try {
+        for (const name of files.slice(0, BASELINE_COVERS)) {
+          await connection.execute(
+            `INSERT INTO schema_migrations (migration_name,checksum,execution_type,notes)
+             VALUES (?,?,'baseline',?)`,
+            [name, getChecksum(path.join(MIGRATIONS_DIR, name)),
+              "Fresh install from backend/schema baseline; migration SQL was not executed."]
+          );
+          console.log(`BASELINED | ${name}`);
+        }
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      }
+      console.log("\nFresh install completed. Run the migrate command for any migration after 024.");
+      return;
     }
 
     if (command === "baseline-existing") {

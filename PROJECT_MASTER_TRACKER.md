@@ -471,3 +471,12 @@ backend/schema/baseline_schema.sql holds the full live schema (55 tables, 82 for
 Not yet wired into the migration runner: placed as 025 it would run after 001-024, which already fail on an empty database, so it cannot simply be the next numbered migration. The fresh-install path (load the baseline, then record 001-024 as baseline in schema_migrations) depends on how scripts/migrate.js computes checksums and is the next step.
 
 Schema observations, not changed: attendance_records has two identical unique keys (unique_attendance_session_student, unique_student_session); leave_requests, messages, course_selection_requests, teacher_profile_requests, exam_results.student_id, users.student_id and timetable_entries.course_id/teacher_id have no foreign keys.
+
+<!-- TRACKER-UPDATE-2026-11-29-J -->
+## Work Log — 2026-11-29 (Phase 15: fresh install from the baseline)
+
+A new database can now be built without the migration files' history: `node scripts/migrate.js fresh-install` (from backend) refuses any database that already has tables, loads backend/schema/baseline_schema.sql (55 tables), baseline_triggers.sql (the teacher_courses normalize triggers from migration 017, which SHOW CREATE TABLE does not include; DEFINER removed so they work on another server) and baseline_reference_data.sql (roles, permissions, role_permissions only), then records migrations 001-024 in schema_migrations as baseline with the runner's own checksum. Later migrations run with the normal migrate command. The generator stopped if the database had views, routines or events, or if a migration seeds any other table; neither was the case.
+
+Checked in the sandbox with the real migrate.js on MariaDB 10.11, with LF and with CRLF files: fresh-install builds 55 tables, 2 triggers and the reference rows; status shows 24 recorded, 0 pending; migrate says up to date; a second fresh-install is refused; a new 025 migration applies normally afterwards; the insert trigger fills normalized_section. backend/tests/freshInstall.test.js keeps the trigger and reference files portable and BASELINE_COVERS in step with the baseline header.
+
+Not covered: fresh-install does not create the first admin account, and it has not been run against a real empty database on this machine. When a migration after 024 is added, the baseline stays valid (it records only 001-024); regenerate it only if a later fresh install should skip those too.
