@@ -1,19 +1,7 @@
 const db = require("../config/db");
 
 // Same institutional grade scale already used by the result controllers.
-const GRADE_SCALE = [
-  { min: 80, grade: "A+", point: 5.0 },
-  { min: 70, grade: "A", point: 4.0 },
-  { min: 60, grade: "A-", point: 3.5 },
-  { min: 50, grade: "B", point: 3.0 },
-  { min: 40, grade: "C", point: 2.0 },
-  { min: 33, grade: "D", point: 1.0 },
-  { min: 0, grade: "F", point: 0.0 },
-];
-
-function gradeForPercentage(percentage) {
-  return GRADE_SCALE.find((item) => percentage >= item.min) || GRADE_SCALE[GRADE_SCALE.length - 1];
-}
+const { gradeForPercentage } = require("./gradeScale");
 
 // Published examination results for one student, in the shape used by the
 // student results page. Only results of published, non-cancelled examinations.

@@ -425,6 +425,11 @@ Remaining before the project can be called complete (no production-readiness cla
 
 Decisions:
 - Teacher Availability stays: the Master Plan lists it in the Admin portal and timetable validation depends on it.
-- Grading uses the scale already in the code (80 A+ 5.0, 70 A 4.0, 60 A- 3.5, 50 B 3.0, 40 C 2.0, 33 D 1.0, below F). The same scale is duplicated in resultController, examResultController, examResultsWorkflowController and utils/publishedExamResults; consolidating it into one module is a safe cleanup, not yet done.
+- Grading uses the scale already in the code (80 A+ 5.0, 70 A 4.0, 60 A- 3.5, 50 B 3.0, 40 C 2.0, 33 D 1.0, below F). The same scale is duplicated in resultController, examResultController, examResultsWorkflowController and utils/publishedExamResults; now consolidated into backend/src/utils/gradeScale.js (see work log E).
 
 Security scan (read-only, code review, not a penetration test): bcrypt with 12 rounds for password changes, JWT_SECRET required at startup, login throttling over 15 minutes using login_logs, helmet and CORS configured, no string-interpolated SQL found in controllers. Not yet reviewed: frontend route protection, input validation of every controller, audit log coverage.
+
+<!-- TRACKER-UPDATE-2026-11-29-E -->
+## Work Log — 2026-11-29 (grade scale consolidation)
+
+The institutional grade scale existed as four copies (resultController, examResultController, examResultsWorkflowController, utils/publishedExamResults). It now lives only in backend/src/utils/gradeScale.js and the four files import it. Values and behaviour are unchanged. backend/tests/gradeScale.test.js checks the scale boundaries and fails if a controller or util declares its own GRADE_SCALE again.
