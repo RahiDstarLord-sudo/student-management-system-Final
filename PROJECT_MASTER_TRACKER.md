@@ -451,3 +451,14 @@ Audit coverage review of all write routes (POST, PUT, PATCH, DELETE): 66 of 80 a
 Deliberately not audited: login and logout (recorded in login_logs and sessions), registration verify (no data written), student course selection submission and teacher profile change submission (self-service requests; their review is audited). Registration approve and reject are audited through an injected logger.
 
 Still not reviewed in Phase 14: per-controller input validation, responsive layout check, deployment configuration.
+
+<!-- TRACKER-UPDATE-2026-11-29-H -->
+## Work Log — 2026-11-29 (Phase 14 validation review, Phase 15 deployment documentation)
+
+Input validation review (code review plus a scan of every write handler): no critical gap found. Handlers delegate to validators (whitelists for status and type values, integer and date checks, assigned-scope checks). Object or array values in a JSON body do not become SQL: mysql2 turns an object into the text [object Object] and an array into a syntax error. Minor and not changed: free-text fields have no explicit length cap in most handlers, so an over-long value returns a database error (500) instead of a 400.
+
+Defect fixed: scripts/migrate.js used DB_PORT but backend/src/config/db.js did not, so the running application could not connect to a MySQL server on a non-default port. db.js now passes DB_PORT (default 3306); backend/tests/dbConfig.test.js covers it.
+
+Documentation: backend/.env.example now lists DB_PORT, PORT, NODE_ENV and FRONTEND_URL. README has a Migrations and deployment section (migration commands, environment variables, frontend build variable, release checks, known limitation).
+
+Open for production readiness: a baseline schema is not in the migration files (users, students and the tables created by backend/server.js are absent), so a new database cannot be built from migrations alone. Capturing it needs a schema-only dump of the live database (read-only, no data). Browser verification of exam, result, timetable, leave and message flows with live data, and a responsive layout check, are not done. Production readiness is not claimed.

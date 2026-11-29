@@ -82,6 +82,31 @@ Backend: `http://localhost:5000`
 
 **Important:** Do not import the backup over your current database unless you intentionally want to restore that snapshot. It may overwrite or duplicate data depending on how it is imported. Back up the live database first.
 
+## Migrations and deployment
+
+Database migrations (run from `backend`):
+
+```powershell
+npm run db:migrate:status   # read-only: shows recorded and pending migrations
+npm run db:migrate          # applies pending migrations in order
+```
+
+Back up the database before applying migrations to a live installation. Run migrations before starting the new backend version, because new code may query new columns.
+
+Backend environment (`backend/.env`):
+
+- `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, optional `DB_PORT` (default 3306).
+- `JWT_SECRET`: required; the server does not start without it. Use a long random value.
+- `PORT`: optional (default 5000).
+- `NODE_ENV=production` enables the production security-header policy and disables the localhost CORS allowance.
+- `FRONTEND_URL`: comma-separated list of browser origins allowed by CORS (required in production for the frontend to reach the API).
+
+Frontend: `VITE_API_BASE` (for example `https://api.example.edu/api`) is read at build time. Set it, then run `npm run build` in the project root and serve the `dist` folder with any static web server.
+
+Checks before a release: `npm test` in `backend` (all tests must pass) and `npm run build` in the root.
+
+Known limitation: some tables (see section 7 of `PROJECT_MASTER_TRACKER.md`) are still created by `backend/server.js` at startup rather than by a migration, so a brand new database cannot be built from the migration files alone. Use the existing database or the provided backup for a new installation.
+
 ## Security and project hygiene
 
 - `.env`, `node_modules`, `dist`, and `.git` are intentionally not included in this cleaned source package.
