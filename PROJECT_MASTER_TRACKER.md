@@ -411,6 +411,20 @@ Remaining before the project can be called complete (no production-readiness cla
 - Live end-to-end check of exam flow: create an examination with a course, teacher enters marks, student sees the exam.
 - Phase 9 results: result approval and grading rules (inspect institutional rules first).
 - Phase 6/7 live check: timetable entries and section allocation do not exist in the live DB.
-- Teacher availability page is not in the admin sidebar (decision pending).
+- Teacher availability page: added to the admin sidebar (decision below).
 - Phase 13/14: UI consistency pass and security review.
 - Tables still created only by server.js DDL: see section 7.
+
+<!-- TRACKER-UPDATE-2026-11-29-D -->
+## Work Log — 2026-11-29 (results integration, sidebar, security scan)
+
+| Commit | Change | Evidence |
+|---|---|---|
+| f4ae2bb | GET /api/my/results now also returns results of published, non-cancelled examinations (exam_results joined with exam_result_publications), graded with the existing institutional grade scale; no duplicate course+semester. Closes the marks > publish > student visibility gap | 98/98 tests, build passed |
+| next | Teacher Availability added to the admin sidebar (route is admin + teachers.manage guarded) | build passed |
+
+Decisions:
+- Teacher Availability stays: the Master Plan lists it in the Admin portal and timetable validation depends on it.
+- Grading uses the scale already in the code (80 A+ 5.0, 70 A 4.0, 60 A- 3.5, 50 B 3.0, 40 C 2.0, 33 D 1.0, below F). The same scale is duplicated in resultController, examResultController, examResultsWorkflowController and utils/publishedExamResults; consolidating it into one module is a safe cleanup, not yet done.
+
+Security scan (read-only, code review, not a penetration test): bcrypt with 12 rounds for password changes, JWT_SECRET required at startup, login throttling over 15 minutes using login_logs, helmet and CORS configured, no string-interpolated SQL found in controllers. Not yet reviewed: frontend route protection, input validation of every controller, audit log coverage.

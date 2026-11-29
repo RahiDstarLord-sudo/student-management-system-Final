@@ -43,6 +43,7 @@ const navigation = [
       { label: "Course Requests", icon: "CR" },
       { label: "Teachers", icon: "TC" },
       { label: "Teacher Course Assignments", icon: "TC" },
+      { label: "Teacher Availability", icon: "AV" },
 
       { label: "Academic Structure", icon: "CO" },
       { label: "Teacher Profile Approvals", icon: "PA" },
