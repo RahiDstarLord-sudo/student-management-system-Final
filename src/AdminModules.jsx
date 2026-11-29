@@ -175,6 +175,7 @@ export function TimetablePage() {
   const [teachers, setTeachers] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [sections, setSections] = useState([]);
+  const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [versionLoading, setVersionLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -193,6 +194,23 @@ export function TimetablePage() {
 
   const isLegacy = selectedVersionId === "legacy";
   const canEdit = isLegacy || selectedVersion?.status === "draft";
+
+  // A versioned entry uses the version's courses and sections, and a teacher assigned to the course.
+  const sameId = (a, b) => String(a ?? "") === String(b ?? "");
+  const versionCourses = !selectedVersion ? courses : courses.filter(c =>
+    (sameId(c.department_id, selectedVersion.department_id) && sameId(c.semester_id, selectedVersion.semester_id)) ||
+    sameId(c.id, form.course_id));
+  const versionSections = sections.filter(section =>
+    (String(section.status).toLowerCase() === "active" && (!selectedVersion || sameId(section.semester_id, selectedVersion.semester_id))) ||
+    sameId(section.id, form.section_id));
+  const assignedTeacherIds = assignments
+    .filter(item => item.status === "Active" && sameId(item.course_id, form.course_id) &&
+      (!selectedVersion || ((item.academic_year_id == null || sameId(item.academic_year_id, selectedVersion.academic_year_id)) &&
+        (item.semester_id == null || sameId(item.semester_id, selectedVersion.semester_id)))) &&
+      (item.section_id == null || sameId(item.section_id, form.section_id)))
+    .map(item => String(item.teacher_id));
+  const courseTeachers = !selectedVersion ? teachers : teachers.filter(t =>
+    assignedTeacherIds.includes(String(t.id)) || sameId(t.id, form.teacher_id));
 
   const refreshVersions = async (preferredId = null) => {
     setVersionLoading(true);
@@ -229,7 +247,8 @@ export function TimetablePage() {
       fetch(`${API_BASE}/courses`, { headers: headers() }),
       fetch(`${API_BASE}/teachers`, { headers: headers() }),
       fetch(`${API_BASE}/academic-structure/rooms`, { headers: headers() }),
-      fetch(`${API_BASE}/academic-structure/sections`, { headers: headers() })
+      fetch(`${API_BASE}/academic-structure/sections`, { headers: headers() }),
+      fetch(`${API_BASE}/teachers/course-assignments`, { headers: headers() })
     ])
       .then(async responses => {
         const results = await Promise.all(responses.map(r => r.json()));
@@ -237,6 +256,7 @@ export function TimetablePage() {
         if (Array.isArray(results[1])) setTeachers(results[1]);
         if (Array.isArray(results[2])) setRooms(results[2]);
         if (Array.isArray(results[3])) setSections(results[3]);
+        if (Array.isArray(results[4])) setAssignments(results[4]);
       })
       .catch(() => {});
   }, []);
@@ -683,10 +703,10 @@ export function TimetablePage() {
               <Field label="Course">
                 <select
                   value={form.course_id}
-                  onChange={e => setForm({ ...form, course_id: e.target.value })}
+                  onChange={e => setForm({ ...form, course_id: e.target.value, teacher_id: "" })}
                 >
                   <option value="">Select course</option>
-                  {courses.map(c => (
+                  {versionCourses.map(c => (
                     <option key={c.id} value={c.id}>{c.course_code} · {c.course_name}</option>
                   ))}
                 </select>
@@ -728,8 +748,8 @@ export function TimetablePage() {
                   value={form.teacher_id}
                   onChange={e => setForm({ ...form, teacher_id: e.target.value })}
                 >
-                  <option value="">Select teacher</option>
-                  {teachers.map(t => (
+                  <option value="">{!selectedVersion || !form.course_id || courseTeachers.length ? "Select teacher" : "No teacher assigned to this course"}</option>
+                  {courseTeachers.map(t => (
                     <option key={t.id} value={t.id}>{t.name}</option>
                   ))}
                 </select>
@@ -741,7 +761,7 @@ export function TimetablePage() {
                   onChange={e => setForm({ ...form, section_id: e.target.value })}
                 >
                   <option value="">No section linked</option>
-                  {sections.filter(section => String(section.status).toLowerCase() === "active").map(section => (
+                  {versionSections.map(section => (
                     <option key={section.id} value={section.id}>
                       {section.section_code} · {section.section_name} (capacity {section.capacity || "not set"})
                     </option>

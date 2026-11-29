@@ -1,6 +1,7 @@
 
 const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
+const { validateEntryAssignment, findPublishedResourceConflict } = require("../utils/timetableRules");
 
 function loadTimetable(req, res) {
   const requestedVersion = req.query.version_id;
@@ -466,12 +467,26 @@ async function createTimetable(req, res) {
       }
     }
 
+    const assignmentError = await validateEntryAssignment(connection, v);
+    if (assignmentError) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(assignmentError.status || 400).json({ error: assignmentError.error });
+    }
+
     const conflict = await findTimetableConflict(connection, v);
 
     if (conflict) {
       await connection.rollback();
       transactionStarted = false;
       return res.status(409).json({ error: conflict.error });
+    }
+
+    const publishedConflict = await findPublishedResourceConflict(connection, v);
+    if (publishedConflict) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(409).json({ error: publishedConflict.error, conflict: `published_${publishedConflict.type}` });
     }
 
     const availabilityConflict =
@@ -490,8 +505,8 @@ async function createTimetable(req, res) {
       `INSERT INTO timetable_entries
        (day_of_week, start_time, end_time, course_id, teacher_id,
         room, room_id, section_id, semester, academic_year,
-        version_id, effective_from, effective_until, session_type)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        version_id, effective_from, effective_until, session_type, teacher_course_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         v.day,
         v.start,
@@ -506,7 +521,8 @@ async function createTimetable(req, res) {
         v.versionId,
         v.effectiveFrom,
         v.effectiveUntil,
-        v.sessionType
+        v.sessionType,
+        v.teacherCourseId ?? null
       ]
     );
 
@@ -639,11 +655,25 @@ async function updateTimetable(req, res) {
         ? v.effectiveUntil : oldValues.effective_until
     };
 
+    const assignmentError = await validateEntryAssignment(connection, conflictValues);
+    if (assignmentError) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(assignmentError.status || 400).json({ error: assignmentError.error });
+    }
+
     const conflict = await findTimetableConflict(connection, conflictValues, timetableId);
     if (conflict) {
       await connection.rollback();
       transactionStarted = false;
       return res.status(409).json({ error: conflict.error });
+    }
+
+    const publishedConflict = await findPublishedResourceConflict(connection, conflictValues);
+    if (publishedConflict) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(409).json({ error: publishedConflict.error, conflict: `published_${publishedConflict.type}` });
     }
 
     const availabilityConflict =
@@ -662,13 +692,13 @@ async function updateTimetable(req, res) {
       `UPDATE timetable_entries
        SET day_of_week=?, start_time=?, end_time=?, course_id=?, teacher_id=?,
            room=?, room_id=?, section_id=?, semester=?, academic_year=?,
-           effective_from=?, effective_until=?, session_type=?
+           effective_from=?, effective_until=?, session_type=?, teacher_course_id=?
        WHERE id=?`,
       [
         v.day, v.start, v.end, v.courseId, v.teacherId, v.room,
         v.roomId, v.sectionId, v.semester, v.academicYear,
         conflictValues.effectiveFrom, conflictValues.effectiveUntil,
-        v.sessionType, timetableId
+        v.sessionType, conflictValues.teacherCourseId ?? null, timetableId
       ]
     );
 

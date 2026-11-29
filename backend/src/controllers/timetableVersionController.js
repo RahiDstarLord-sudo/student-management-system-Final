@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { findPublishRuleConflicts } = require("../utils/timetableRules");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 async function getTimetableVersions(req, res) {
@@ -351,6 +352,16 @@ async function publishTimetableVersion(req, res) {
       return res.status(409).json({
         error: "Timetable contains scheduling conflicts. Resolve them before publishing.",
         conflicts
+      });
+    }
+
+    const ruleConflicts = await findPublishRuleConflicts(connection, versionId);
+    if (ruleConflicts.length) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(409).json({
+        error: "Timetable has entries whose course or teacher assignment is not valid, or that overlap another published timetable. Resolve them before publishing.",
+        conflicts: ruleConflicts
       });
     }
 

@@ -831,11 +831,16 @@ function getMyTeacherStudents(req, res) {
 function getMyTeacherTimetable(req, res) {
   db.query(
     `SELECT tt.id, tt.day_of_week, tt.start_time, tt.end_time,
-            tt.room, tt.semester, tt.academic_year,
-            c.course_code, c.course_name
+            tt.room, tt.semester, tt.academic_year, tt.session_type,
+            c.course_code, c.course_name, sec.section_code
      FROM timetable_entries tt
      LEFT JOIN courses c ON c.id = tt.course_id
+     LEFT JOIN sections sec ON sec.id = tt.section_id
+     LEFT JOIN timetable_versions tv ON tv.id = tt.version_id
      WHERE tt.teacher_id = ?
+       AND (tt.version_id IS NULL OR tv.status = 'published')
+       AND (tt.effective_from IS NULL OR tt.effective_from <= CURDATE())
+       AND (tt.effective_until IS NULL OR tt.effective_until >= CURDATE())
      ORDER BY FIELD(tt.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'),
               tt.start_time ASC`,
     [req.teacher.id],

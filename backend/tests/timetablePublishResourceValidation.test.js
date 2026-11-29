@@ -48,6 +48,8 @@ function createFakeConnection(entry, enrolledCount = 0) {
 
       if (sql.includes("AS first_entry")) return [[], []];
 
+      if (sql.includes("FROM timetable_entries WHERE version_id = ? ORDER BY id")) return [[], []];
+
       if (sql.includes("SELECT tt.id, tt.section_id")) {
         return [[entry], []];
       }

@@ -87,14 +87,14 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | MSG-01 | Message/communication workflow | Implemented | Admin UI exists | Migration 009 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
 | TIME-02 | Transactional writes | Implemented in controller | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
-| TIME-03 | Teacher conflict prevention | Implemented historically | Conflict UI exists | Existing schema | Historical test reported | Historical PASS | IMPLEMENTED — NOT TESTED |
-| TIME-04 | Room conflict prevention | Implemented historically | Conflict UI exists | Existing schema | Historical test reported | Historical PASS | IMPLEMENTED — NOT TESTED |
+| TIME-03 | Teacher conflict prevention | Implemented (also across published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
+| TIME-04 | Room conflict prevention | Implemented (also across published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | TIME-05 | Section conflict prevention | Implemented historically | Conflict UI exists | Existing schema | Historical test reported | Historical PASS | IMPLEMENTED — NOT TESTED |
 | TIME-06 | Date-range conflict prevention | Implemented historically | Conflict UI exists | Existing schema | Historical test reported | Historical PASS | IMPLEMENTED — NOT TESTED |
 | TIME-07 | Draft version creation | Implemented | Admin UI exists | Migration 018 | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-08 | Version-scoped entries | Implemented | Admin UI exists | Migration 018 | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-09 | Draft editing protection | Implemented historically | UI exists | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
-| TIME-10 | Publish validation | Implemented | Conflict UI exists | Existing schema | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
+| TIME-10 | Publish validation | Implemented (course and teacher assignment, other published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | TIME-11 | Archive workflow | Implemented | Admin UI exists | Existing schema | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-12 | Teacher availability integration | Implemented | Availability page exists | Migration 018 | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-13 | Availability validation Create | Implemented historically | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
@@ -597,3 +597,16 @@ Defect fixed: availability accepted times such as 25:00 or 09:75. Times must now
 Defect fixed: two sign-ins of one account within the same second produced the same token and a duplicate session hash (500). Each token now carries a random jti.
 
 Sandbox HTTP against backend/app.js (fresh-install database), 31 checks: teacher ID change 400, free-text or unknown department 400, email of another account 409, pending teacher set Active 400, department and email change stored on both records and the teacher signs in with the new email, status-only Inactive stops requests and sign-in (403) and Active restores them, delete with a login account 409, delete of an empty record 200 then 404, profile submit 201 and second pending 409, reject with note 200 and the teacher sees Rejected with the note, review again 404, resubmit and approve updates the teacher's name and phone, availability create, overlap 409, 25:00 and 09:75 400, teacher cannot manage availability 403, availability for an inactive teacher 400. backend/tests/teacherManagement.test.js; frontend build passes.
+
+<!-- TRACKER-UPDATE-2026-11-29-V -->
+## Work Log — 2026-11-29 (Phase 6: timetable course, teacher and cross-timetable rules)
+
+Sandbox HTTP on the code before this change (fresh-install database, CSE and EEE, two CSE semesters, sections, rooms, two approved teachers): an entry of a draft accepted another department's course, another semester's course and a teacher with no assignment for the course or section; conflicts were checked only inside one version, so a teacher or room already used at the same time by another published timetable (another semester or department) was accepted at entry time and at publish; publish did not re-check assignments; and the teacher's own timetable listed draft and archived entries.
+
+Fixed (new backend/src/utils/timetableRules.js, used by backend/src/controllers/timetableController.js and timetableVersionController.js): an entry of a version must use a course of the version's department and semester, a section of the version's semester, year and department, and a teacher with an active, approved teacher record and an active assignment for that course in the version's year and semester (matching the section when the assignment names one); a teacher needs a course. The matching assignment is stored in timetable_entries.teacher_course_id. Create and update also refuse (409) a teacher or room overlapping a class of another published timetable on the same day and overlapping dates; the published version of the same department, year and semester is not compared because publishing replaces it. Publish re-checks every entry for both rules and lists the entries that fail. Legacy entries without a version keep the earlier rules.
+
+backend/src/controllers/teacherController.js: GET /api/teachers/me/timetable lists only published (or unversioned) entries in effect today, with section and session type.
+
+src/AdminModules.jsx (Timetable): the course list shows the version's courses, the teacher list the teachers assigned to the chosen course (and section), and the section list the version semester's active sections.
+
+Sandbox HTTP after the change, 29 checks: version with another department's semester 400; other department's course, other semester's course, unassigned teacher, other section, section of another semester, teacher without course 400; valid entry stores teacher_course_id; same-version teacher and section overlaps 409; publish; adding to a published version 409; another semester's draft using the same teacher or room at the same time 409 (create and update); publish after the assignment was withdrawn 409 (course_assignment); publish with a room overlap against a published timetable 409 (published_room); a new draft of the same semester may reuse the slot and publishing it archives the old version; the teacher timetable omits the draft. backend/tests/timetableRules.test.js; frontend build passes.
