@@ -12,6 +12,7 @@ import TeacherCourseAssignmentsPage from "./TeacherCourseAssignmentsPage";
 import AcademicStructurePage from "./AcademicStructurePage";
 import TeacherProfileApprovalsPage from "./TeacherProfileApprovalsPage";
 import TeacherAvailabilityPage from "./TeacherAvailabilityPage";
+import AttendanceReportsPage from "./AttendanceReportsPage";
 
 /* =========================================================
    01. API CONFIGURATION & AUTHENTICATION
@@ -49,6 +50,7 @@ const navigation = [
       { label: "Teacher Profile Approvals", icon: "PA" },
       { label: "Courses", icon: "CO" },
       { label: "Attendance", icon: "AT" },
+      { label: "Attendance Reports", icon: "AR" },
       { label: "Examinations", icon: "EX" },
       { label: "Results", icon: "RS" },
       { label: "Timetable", icon: "TT" },
@@ -1110,6 +1112,9 @@ if (user.role !== "admin") {
 
           ) : activePage === "Attendance" ? (
             <AttendanceManagementPage />
+
+          ) : activePage === "Attendance Reports" ? (
+            <AttendanceReportsPage />
 
           ) : activePage === "Teachers" ? (
             <TeacherManagementPage />

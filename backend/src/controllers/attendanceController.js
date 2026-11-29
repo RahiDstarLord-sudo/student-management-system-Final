@@ -496,7 +496,182 @@ function getAttendanceReport(req, res) {
   );
 }
 
+// --- administrator: class sessions, and correction of a session's marks with a reason
+
+async function listAttendanceSessions(req, res) {
+  const from = String(req.query.from || "");
+  const to = String(req.query.to || "");
+  if (!isRealDate(from) || !isRealDate(to) || from > to) {
+    return res.status(400).json({ error: "A valid date range is required" });
+  }
+  const params = [from, to];
+  let filter = "";
+  if (req.query.teacherCourseId !== undefined && req.query.teacherCourseId !== "") {
+    const teacherCourseId = Number(req.query.teacherCourseId);
+    if (!Number.isInteger(teacherCourseId) || teacherCourseId < 1) {
+      return res.status(400).json({ error: "Invalid class" });
+    }
+    filter = " AND ses.teacher_course_id = ?";
+    params.push(teacherCourseId);
+  }
+  try {
+    const [rows] = await db.promise().query(
+      `SELECT ses.id, DATE_FORMAT(ses.attendance_date, '%Y-%m-%d') AS date, ses.status,
+              tc.id AS assignmentId, c.course_code AS courseCode, c.course_name AS courseName,
+              t.name AS teacherName, sec.section_code AS sectionCode,
+              SUM(CASE WHEN ar.status = 'Present' THEN 1 ELSE 0 END) AS present,
+              SUM(CASE WHEN ar.status = 'Late' THEN 1 ELSE 0 END) AS late,
+              SUM(CASE WHEN ar.status = 'Absent' THEN 1 ELSE 0 END) AS absent,
+              COUNT(ar.id) AS total
+       FROM attendance_sessions ses
+       INNER JOIN teacher_courses tc ON tc.id = ses.teacher_course_id
+       INNER JOIN courses c ON c.id = tc.course_id
+       LEFT JOIN teachers t ON t.id = tc.teacher_id
+       LEFT JOIN sections sec ON sec.id = tc.section_id
+       LEFT JOIN attendance_records ar ON ar.attendance_session_id = ses.id
+       WHERE ses.attendance_date BETWEEN ? AND ?${filter}
+       GROUP BY ses.id, ses.attendance_date, ses.status, tc.id, c.course_code, c.course_name, t.name, sec.section_code
+       ORDER BY ses.attendance_date DESC, c.course_code ASC`,
+      params
+    );
+    return res.json(rows.map((row) => ({
+      ...row,
+      present: Number(row.present || 0),
+      late: Number(row.late || 0),
+      absent: Number(row.absent || 0),
+      total: Number(row.total || 0),
+    })));
+  } catch (err) {
+    console.error("Attendance sessions error:", err);
+    return res.status(500).json({ error: "Could not load attendance sessions" });
+  }
+}
+
+async function loadSessionWithStudents(connection, sessionId, lock = false) {
+  const [sessions] = await connection.query(
+    `SELECT ses.id, ses.teacher_course_id AS assignmentId, DATE_FORMAT(ses.attendance_date, '%Y-%m-%d') AS date,
+            c.course_code AS courseCode, c.course_name AS courseName, t.name AS teacherName, sec.section_code AS sectionCode
+     FROM attendance_sessions ses
+     INNER JOIN teacher_courses tc ON tc.id = ses.teacher_course_id
+     INNER JOIN courses c ON c.id = tc.course_id
+     LEFT JOIN teachers t ON t.id = tc.teacher_id
+     LEFT JOIN sections sec ON sec.id = tc.section_id
+     WHERE ses.id = ? LIMIT 1${lock ? " FOR UPDATE" : ""}`,
+    [sessionId]
+  );
+  if (!sessions.length) return null;
+  const session = sessions[0];
+  const [roster] = await connection.query(
+    `SELECT DISTINCT s.student_id AS studentId, s.name ${ROSTER_FROM} WHERE tc.id = ?`,
+    [session.assignmentId]
+  );
+  const [records] = await connection.query(
+    `SELECT ar.id, ar.student_id AS studentId, ar.status, s.name
+     FROM attendance_records ar LEFT JOIN students s ON s.student_id = ar.student_id
+     WHERE ar.attendance_session_id = ?`,
+    [sessionId]
+  );
+  const byStudent = new Map(roster.map((row) => [row.studentId, { studentId: row.studentId, name: row.name, status: null }]));
+  for (const record of records) {
+    const entry = byStudent.get(record.studentId) || { studentId: record.studentId, name: record.name || record.studentId };
+    byStudent.set(record.studentId, { ...entry, status: record.status, recordId: record.id });
+  }
+  const students = Array.from(byStudent.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return { session, students };
+}
+
+async function getAttendanceSession(req, res) {
+  const sessionId = Number(req.params.sessionId);
+  if (!Number.isInteger(sessionId) || sessionId < 1) return res.status(400).json({ error: "Invalid attendance session" });
+  try {
+    const data = await loadSessionWithStudents(db.promise(), sessionId);
+    if (!data) return res.status(404).json({ error: "Attendance session not found" });
+    return res.json({ session: data.session, students: data.students.map(({ recordId, ...rest }) => rest) });
+  } catch (err) {
+    console.error("Attendance session load error:", err);
+    return res.status(500).json({ error: "Could not load the attendance session" });
+  }
+}
+
+async function correctAttendanceSession(req, res) {
+  const sessionId = Number(req.params.sessionId);
+  const reason = String(req.body?.reason || "").trim();
+  const records = req.body?.records;
+  if (!Number.isInteger(sessionId) || sessionId < 1) return res.status(400).json({ error: "Invalid attendance session" });
+  if (reason.length < 5 || reason.length > 500) {
+    return res.status(400).json({ error: "A reason of 5 to 500 characters is required for a correction" });
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    return res.status(400).json({ error: "Attendance records are required" });
+  }
+  const seen = new Set();
+  for (const record of records) {
+    if (!record || typeof record.studentId !== "string" || !record.studentId.trim() ||
+        !ATTENDANCE_STATUSES.includes(record.status) || seen.has(record.studentId)) {
+      return res.status(400).json({ error: "Each student must have one valid attendance status" });
+    }
+    seen.add(record.studentId);
+  }
+
+  let connection;
+  let inTransaction = false;
+  try {
+    connection = await db.promise().getConnection();
+    await connection.beginTransaction();
+    inTransaction = true;
+    const data = await loadSessionWithStudents(connection, sessionId, true);
+    if (!data) {
+      await connection.rollback();
+      inTransaction = false;
+      return res.status(404).json({ error: "Attendance session not found" });
+    }
+    const known = new Map(data.students.map((student) => [student.studentId, student]));
+    if (records.some((record) => !known.has(record.studentId))) {
+      await connection.rollback();
+      inTransaction = false;
+      return res.status(400).json({ error: "Only students of this class can be marked" });
+    }
+    const changes = [];
+    for (const record of records) {
+      const student = known.get(record.studentId);
+      if (student.recordId) {
+        if (student.status !== record.status) {
+          await connection.query("UPDATE attendance_records SET status = ? WHERE id = ?", [record.status, student.recordId]);
+          changes.push({ studentId: record.studentId, from: student.status, to: record.status });
+        }
+      } else {
+        await connection.query(
+          `INSERT INTO attendance_records (student_id, attendance_session_id, attendance_date, status)
+           VALUES (?, ?, ?, ?)`,
+          [record.studentId, sessionId, data.session.date, record.status]
+        );
+        changes.push({ studentId: record.studentId, from: null, to: record.status });
+      }
+    }
+    await connection.query("UPDATE attendance_sessions SET status = 'Completed' WHERE id = ?", [sessionId]);
+    await connection.commit();
+    inTransaction = false;
+
+    writeAuditLog(req, {
+      action: "ATTENDANCE_CORRECTED",
+      entityType: "attendance_session",
+      entityId: sessionId,
+      newValues: { teacher_course_id: data.session.assignmentId, date: data.session.date, reason, changes },
+    });
+    return res.json({ success: true, corrected: changes.length });
+  } catch (err) {
+    if (inTransaction) await connection.rollback().catch(() => {});
+    console.error("Attendance correction error:", err);
+    return res.status(500).json({ error: "Could not correct attendance" });
+  } finally {
+    if (connection) connection.release();
+  }
+}
+
 module.exports = {
+  listAttendanceSessions,
+  getAttendanceSession,
+  correctAttendanceSession,
   getMyAttendance,
   getAttendanceByDate,
   getAttendanceReport,

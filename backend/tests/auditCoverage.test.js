@@ -21,6 +21,7 @@ function functionBody(file, name) {
 const AUDITED = [
   ["attendanceController.js", "saveAttendance"],
   ["attendanceController.js", "saveTeacherAttendance"],
+  ["attendanceController.js", "correctAttendanceSession"],
   ["examinationController.js", "updateExamination"],
   ["studentCourseSelectionController.js", "approveCourseSelectionRequest"],
   ["studentCourseSelectionController.js", "rejectCourseSelectionRequest"],

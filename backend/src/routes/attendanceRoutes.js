@@ -9,12 +9,16 @@ const {
   saveAttendance,
   getTeacherAttendance,
   saveTeacherAttendance,
+  listAttendanceSessions,
+  getAttendanceSession,
+  correctAttendanceSession,
 } = require("../controllers/attendanceController");
 
 const {
   requireAuth,
   requireTeacher,
   requirePermission,
+  requireRole,
 } = require("../middleware/authMiddleware");
 
 const { requireStudent } = require("../controllers/leaveController");
@@ -38,6 +42,10 @@ router.put(
 );
 
 // Admin: attendance management
+router.get("/attendance/sessions", requireAuth, requireRole("admin"), requirePermission("attendance.manage"), listAttendanceSessions);
+router.get("/attendance/sessions/:sessionId", requireAuth, requireRole("admin"), requirePermission("attendance.manage"), getAttendanceSession);
+router.put("/attendance/sessions/:sessionId/records", requireAuth, requireRole("admin"), requirePermission("attendance.manage"), correctAttendanceSession);
+
 router.get(
   "/attendance/report",
   requireAuth,
