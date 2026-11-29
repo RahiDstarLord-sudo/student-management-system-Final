@@ -52,8 +52,13 @@ async function getAllocations(req, res) {
 
 async function updateAllocation(req, res) {
   const enrollmentId = Number(req.params.enrollmentId);
-  const rawSectionId = req.body.section_id;
+  const body = req.body || {};
+  const rawSectionId = body.section_id;
   const sectionId = rawSectionId === null || rawSectionId === "" ? null : Number(rawSectionId);
+
+  if (!Object.prototype.hasOwnProperty.call(body, "section_id")) {
+    return res.status(400).json({ error: "section_id is required (use null to clear)." });
+  }
 
   if (!Number.isInteger(enrollmentId) || enrollmentId < 1) {
     return res.status(400).json({ error: "Invalid enrollment ID." });

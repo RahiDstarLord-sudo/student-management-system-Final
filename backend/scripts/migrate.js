@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { verifyRecordedChecksum } = require("./migrationChecksum");
 const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.resolve(__dirname, "..", ".env") });
 
@@ -255,11 +256,16 @@ async function main() {
     let pendingCount = 0;
 
     for (const name of files) {
-      const checksum = getChecksum(path.join(MIGRATIONS_DIR, name));
       const record = history.get(name);
 
       if (record) {
-        if (record.checksum !== checksum) {
+        const checksumCheck = verifyRecordedChecksum(
+          name,
+          record.checksum,
+          fs.readFileSync(path.join(MIGRATIONS_DIR, name))
+        );
+
+        if (!checksumCheck.ok) {
           throw new Error(`Checksum mismatch for ${name}. File changed after being recorded; refusing to continue.`);
         }
         if (!["baseline", "executed"].includes(record.execution_type)) {
@@ -268,7 +274,11 @@ async function main() {
         if (pendingStarted) {
           throw new Error(`Migration history has a gap before recorded file ${name}. Refusing out-of-order execution.`);
         }
-        console.log(`RECORDED - ${record.execution_type.toUpperCase()} - CHECKSUM OK | ${name}`);
+        const checksumNote =
+          checksumCheck.mode === "exact" ? "CHECKSUM OK" :
+          checksumCheck.mode === "line-endings-only" ? "CHECKSUM OK (line endings only)" :
+          "CHECKSUM OK (accepted drift: whitespace only)";
+        console.log(`RECORDED - ${record.execution_type.toUpperCase()} - ${checksumNote} | ${name}`);
       } else {
         pendingStarted = true;
         pendingCount++;

@@ -34,9 +34,12 @@ function getMyTimetable(req, res) {
       tv.academic_year_id,
       tv.semester_id
     FROM course_selections cs
+    INNER JOIN students stu
+      ON stu.student_id = cs.student_id
     INNER JOIN timetable_versions tv
       ON tv.academic_year_id = cs.academic_year_id
      AND tv.semester_id = cs.semester_id
+     AND tv.department_id = stu.department_id
      AND tv.status = 'published'
     INNER JOIN timetable_entries tt
       ON tt.version_id = tv.id
