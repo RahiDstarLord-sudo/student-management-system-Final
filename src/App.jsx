@@ -163,7 +163,7 @@ function App() {
   const [studentError, setStudentError] = useState("");
   const [studentDepartments, setStudentDepartments] = useState([]);
   const [studentCourses, setStudentCourses] = useState([]);
-  const [dashboardMetrics, setDashboardMetrics] = useState({ teachers: null, courses: null, attendance: null });
+  const [dashboardMetrics, setDashboardMetrics] = useState({ teachers: null, courses: null, attendance: null, activeStudents: null, pendingRegistrations: null, pendingLeaves: null, outstandingFees: null });
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [currentStudentPage, setCurrentStudentPage] = useState(1);
@@ -262,8 +262,21 @@ function App() {
       load("/teachers"),
       load("/courses"),
       load(`/attendance?date=${today}`),
-    ]).then(([teacherResult, courseResult, attendanceResult]) => {
+      load("/admin/registrations/pending"),
+      load("/leaves"),
+      load("/fees"),
+    ]).then(([teacherResult, courseResult, attendanceResult, pendingResult, leaveResult, feeResult]) => {
       const teacherRows = teacherResult.status === "fulfilled" && Array.isArray(teacherResult.value) ? teacherResult.value : null;
+      const activeTeachers = teacherRows
+        ? teacherRows.filter((row) => String(row.status || "").toLowerCase() === "active" && String(row.registration_status || "approved").toLowerCase() === "approved").length
+        : null;
+      const pendingRegistrations = pendingResult.status === "fulfilled" && Array.isArray(pendingResult.value) ? pendingResult.value.length : null;
+      const pendingLeaves = leaveResult.status === "fulfilled" && Array.isArray(leaveResult.value)
+        ? leaveResult.value.filter((row) => row.status === "Pending").length
+        : null;
+      const outstandingFees = feeResult.status === "fulfilled" && Array.isArray(feeResult.value)
+        ? feeResult.value.reduce((sum, row) => sum + (Number(row.due) || 0), 0)
+        : null;
       const courseRows = courseResult.status === "fulfilled" && Array.isArray(courseResult.value) ? courseResult.value : null;
       let attendance = null;
       if (attendanceResult.status === "fulfilled" && Array.isArray(attendanceResult.value)) {
@@ -272,9 +285,12 @@ function App() {
         attendance = marked.length ? Math.round((marked.filter((row) => row.status === "Present" || row.status === "Late").length / marked.length) * 1000) / 10 : null;
       }
       setDashboardMetrics({
-        teachers: teacherRows ? teacherRows.length : null,
+        teachers: activeTeachers,
         courses: courseRows ? courseRows.length : null,
         attendance,
+        pendingRegistrations,
+        pendingLeaves,
+        outstandingFees,
       });
     });
   }, [user]);
@@ -770,10 +786,10 @@ if (user.role !== "admin") {
 
               <section className="metric-grid">
                 <Metric
-                  label="Total students"
-                  value={students.length.toLocaleString("en-US")}
+                  label="Active students"
+                  value={students.filter((item) => String(item.status || "").toLowerCase() === "active").length.toLocaleString("en-US")}
                   change="Live records"
-                  detail="Loaded from the student directory"
+                  detail={`${students.length.toLocaleString("en-US")} records in the student directory`}
                   icon="ST"
                 />
 
@@ -781,7 +797,7 @@ if (user.role !== "admin") {
                   label="Teaching staff"
                   value={dashboardMetrics.teachers === null ? "—" : dashboardMetrics.teachers.toLocaleString("en-US")}
                   change={dashboardMetrics.teachers === null ? "Unavailable" : "Live records"}
-                  detail={dashboardMetrics.teachers === null ? "Teacher summary could not be loaded" : "Loaded from teacher records"}
+                  detail={dashboardMetrics.teachers === null ? "Teacher summary could not be loaded" : "Active, approved teachers"}
                   icon="TC"
                 />
 
@@ -799,6 +815,30 @@ if (user.role !== "admin") {
                   change={dashboardMetrics.attendance === null ? "No data" : "Live records"}
                   detail={dashboardMetrics.attendance === null ? "No marked attendance records are available" : "Present and late records for today"}
                   icon="AT"
+                />
+
+                <Metric
+                  label="Pending approvals"
+                  value={dashboardMetrics.pendingRegistrations === null ? "—" : dashboardMetrics.pendingRegistrations.toLocaleString("en-US")}
+                  change={dashboardMetrics.pendingRegistrations === null ? "Unavailable" : "Live records"}
+                  detail="Student and teacher registrations awaiting review"
+                  icon="ID"
+                />
+
+                <Metric
+                  label="Pending leave requests"
+                  value={dashboardMetrics.pendingLeaves === null ? "—" : dashboardMetrics.pendingLeaves.toLocaleString("en-US")}
+                  change={dashboardMetrics.pendingLeaves === null ? "Unavailable" : "Live records"}
+                  detail="Leave requests awaiting a decision"
+                  icon="LV"
+                />
+
+                <Metric
+                  label="Outstanding fees"
+                  value={dashboardMetrics.outstandingFees === null ? "—" : `৳${dashboardMetrics.outstandingFees.toLocaleString("en-BD")}`}
+                  change={dashboardMetrics.outstandingFees === null ? "Unavailable" : "Live records"}
+                  detail="Unpaid balance across all invoices"
+                  icon="FE"
                 />
               </section>
 
