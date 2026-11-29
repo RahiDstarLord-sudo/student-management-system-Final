@@ -69,6 +69,9 @@ app.use(
 );
 
 app.use(express.json({ limit: "100kb" }));
+// Values rejected by the database (too long, out of range) answer 400 instead of 500.
+require("./src/middleware/dbInputErrors").wrapPool(require("./src/config/db"));
+app.use(require("./src/middleware/dbInputErrors").requestContext);
 
 app.use("/api", studentRoutes);
 app.use("/api", leaveRoutes);
