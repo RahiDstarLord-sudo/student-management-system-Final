@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import "./AdminModules.css";
 import { API_BASE } from "./services/apiConfig";
+import ExamSchedulePanel from "./ExamSchedulePanel";
 
 const headers = () => ({
   Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
@@ -157,6 +158,7 @@ export function ExaminationsPage() {
           </form>
           <div className="module-toolbar"><div><h3>Assigned courses</h3><p>{examCourses.length} course(s) linked to this examination</p></div></div>
           {examCourses.length ? <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Course</th><th>Maximum</th><th>Pass</th><th/></tr></thead><tbody>{examCourses.map(item => <tr key={item.id}><td><strong>{item.course_code}</strong><small>{item.course_name}</small></td><td>{Number(item.max_marks).toFixed(2)}</td><td>{Number(item.pass_marks).toFixed(2)}</td><td><button className="module-text-button danger" type="button" onClick={() => removeExamCourse(item.course_id)}>Remove</button></td></tr>)}</tbody></table></div> : <EmptyState title="No courses assigned" message="Choose a course above to include it in this examination."/>}
+          {examCourses.length > 0 && <ExamSchedulePanel exam={courseModal} examCourses={examCourses} />}
         </>}
       </div>
     </Modal>}

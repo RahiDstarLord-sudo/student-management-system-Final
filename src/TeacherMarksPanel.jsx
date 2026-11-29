@@ -48,6 +48,24 @@ export default function TeacherMarksPanel() {
     }
   }, []);
 
+  async function saveParticipation(student, status) {
+    setError("");
+    setMessage("");
+    setSavingId(student.studentId);
+    try {
+      await request(`/teachers/me/exam-courses/${selectedId}/participation`, {
+        method: "PUT",
+        body: JSON.stringify({ records: [{ studentId: student.studentId, status }] }),
+      });
+      setMessage(`${student.name} recorded as ${status}.`);
+      await loadStudents(selectedId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingId("");
+    }
+  }
+
   async function saveMark(student) {
     const value = drafts[student.studentId];
     setError("");
@@ -120,13 +138,26 @@ export default function TeacherMarksPanel() {
             <div className="teacher-table-wrap">
               <table className="teacher-table">
                 <thead>
-                  <tr><th>Student ID</th><th>Name</th><th>Marks</th><th /></tr>
+                  <tr><th>Student ID</th><th>Name</th><th>Sat the exam</th><th>Marks</th><th /></tr>
                 </thead>
                 <tbody>
                   {detail.students.map((student) => (
                     <tr key={student.studentId}>
                       <td>{student.studentId}</td>
                       <td>{student.name}</td>
+                      <td>
+                        <select
+                          aria-label={`Participation of ${student.name}`}
+                          value={student.participation || ""}
+                          disabled={locked || savingId === student.studentId}
+                          onChange={(event) => event.target.value && saveParticipation(student, event.target.value)}
+                        >
+                          <option value="">Not recorded</option>
+                          <option>Present</option>
+                          <option>Absent</option>
+                          <option>Exempted</option>
+                        </select>
+                      </td>
                       <td>
                         <input
                           type="number"

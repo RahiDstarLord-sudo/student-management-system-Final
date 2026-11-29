@@ -42,6 +42,6 @@ test("maps rows to the shape the student portal uses", () => {
   try {
     const res = createRes();
     getMyExaminations({ user: { studentId: "GC-2026-001" } }, res);
-    assert.deepEqual(res.body[0], { examId: 3, examName: "Midterm", examType: "Midterm", status: "Upcoming", date: "2026-12-10", endDate: "2026-12-20", code: "CSE-102", courseName: "Programming" });
+    assert.deepEqual(res.body[0], { examId: 3, examName: "Midterm", examType: "Midterm", status: "Upcoming", date: "2026-12-10", time: null, room: null, participation: null, endDate: "2026-12-20", code: "CSE-102", courseName: "Programming" });
   } finally { db.query = original; }
 });

@@ -94,7 +94,7 @@ function getMyExamCourseStudents(req, res) {
     }
 
     db.query(
-      `SELECT DISTINCT s.student_id, s.name, er.marks
+      `SELECT DISTINCT s.student_id, s.name, er.marks, ep.status AS participation
        FROM course_selections cs
        INNER JOIN student_enrollments en
          ON en.student_id = cs.student_id
@@ -104,6 +104,8 @@ function getMyExamCourseStudents(req, res) {
        INNER JOIN students s ON s.student_id = cs.student_id
        LEFT JOIN exam_results er
          ON er.exam_course_id = ? AND er.student_id = s.student_id
+       LEFT JOIN exam_participations ep
+         ON ep.exam_course_id = ? AND ep.student_id = s.student_id
        WHERE cs.course_id = ?
          AND LOWER(cs.selection_status) = 'selected'
        AND (? IS NULL OR cs.academic_year_id = ?)
@@ -116,7 +118,7 @@ function getMyExamCourseStudents(req, res) {
            AND (tc2.section_id IS NULL OR tc2.section_id = en.section_id)
        )
        ORDER BY s.name ASC`,
-      [examCourseId, owned[0].course_id, owned[0].academic_year_id ?? null, owned[0].academic_year_id ?? null,
+      [examCourseId, examCourseId, owned[0].course_id, owned[0].academic_year_id ?? null, owned[0].academic_year_id ?? null,
         owned[0].semester_id ?? null, owned[0].semester_id ?? null, req.teacher.id],
       (err, rows) => {
         if (err) {
@@ -131,6 +133,7 @@ function getMyExamCourseStudents(req, res) {
             studentId: row.student_id,
             name: row.name,
             marks: row.marks === null ? null : Number(row.marks),
+            participation: row.participation || null,
           })),
         });
       }
@@ -205,13 +208,21 @@ function saveMyExamMark(req, res) {
         }
 
         db.query(
-          "SELECT id, marks FROM exam_results WHERE exam_course_id = ? AND student_id = ?",
+          `SELECT er.id, er.marks, ep.status AS participation
+           FROM (SELECT ? AS exam_course_id, ? AS student_id) k
+           LEFT JOIN exam_results er ON er.exam_course_id = k.exam_course_id AND er.student_id = k.student_id
+           LEFT JOIN exam_participations ep ON ep.exam_course_id = k.exam_course_id AND ep.student_id = k.student_id`,
           [examCourseId, studentId],
-          (oldErr, oldRows) => {
+          (oldErr, lookupRows) => {
             if (oldErr) {
               console.error("Teacher mark lookup error:", oldErr);
               return res.status(500).json({ error: "Could not check existing marks" });
             }
+            const lookup = Array.isArray(lookupRows) && lookupRows.length ? lookupRows[0] : {};
+            if (lookup.participation === "Absent" || lookup.participation === "Exempted") {
+              return res.status(409).json({ error: `This student is recorded as ${lookup.participation} for this examination; marks cannot be entered.` });
+            }
+            const oldRows = lookup.id ? [{ id: lookup.id, marks: lookup.marks }] : [];
 
             const oldMark = oldRows.length ? oldRows[0] : null;
 
