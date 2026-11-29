@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
-Last updated: 2026-11-27
-Status: PROJECT RECOVERY IN PROGRESS
+Last updated: 2026-11-29
+Status: ACTIVE DEVELOPMENT — local commit 85c8675 on top of 84ee539, not pushed (see section 11)
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -9,7 +9,7 @@ Source of truth: Current source code + observed test output + verified database 
 | Item | Current information |
 |---|---|
 | Project | Greenfield College Student Management System |
-| Path | Windows user Documents/student-management-system-final |
+| Path | Windows user Documents/Greenfield-Fresh (only active project) |
 | Frontend | React 19, Vite 7 |
 | Backend | Node.js, Express 5 |
 | Database | MySQL/MariaDB (MariaDB 10.11 reported historically) |
@@ -19,14 +19,14 @@ Source of truth: Current source code + observed test output + verified database 
 | Frontend entry | src/main.jsx |
 | Frontend API config | src/services/apiConfig.js |
 | Backend app | backend/app.js |
-| Backend startup | backend/server.js |
+| Backend startup | backend/safe-api-server.js (do not use server.js: it runs startup DDL, see section 7) |
 | Routes | backend/src/routes |
 | Controllers | backend/src/controllers |
 | Migrations | backend/database/migrations |
 | Development OS | Windows / PowerShell |
 | Git branch | main |
-| Last confirmed HEAD | 0d2ccfe |
-| Remote | origin/main |
+| Last confirmed HEAD | 85c8675 (local, not pushed; origin/main is 84ee539) |
+| Remote | origin/main (github.com/RahiDstarLord-sudo/student-management-system-Final) |
 
 Architecture: React SPA -> Express REST API -> MySQL/MariaDB.
 The backend app is separated from server startup so integration tests can import the app without starting the production listener.
@@ -52,7 +52,8 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 |---|---|---|---|---|---|---|---|
 | FND-01 | Express app/server separation | Implemented | N/A | N/A | Import smoke check passed | Syntax passed | IMPLEMENTED — NOT TESTED |
 | FND-02 | Frontend production build | N/A | Implemented | N/A | Build passed | Build evidence | VERIFIED COMPLETE |
-| FND-03 | API base URL configuration | N/A | Implemented | N/A | Variable mismatch under investigation | Not tested | IN PROGRESS |
+| FND-04 | Migration checksum verification (line endings, pinned drift) | backend/scripts/migrate.js, migrationChecksum.js | N/A | schema_migrations (read only) | npm run db:migrate:status on live DB: 20/20 recorded, 0 pending (2026-11-29) | migrationChecksum.test.js, 9 tests | VERIFIED COMPLETE (status command only; migrate command not run) |
+| FND-03 | API base URL configuration | N/A | Implemented (VITE_API_BASE, default http://localhost:5000/api) | N/A | Login and API calls work in local run | Not tested | IMPLEMENTED — NOT TESTED |
 | AUTH-01 | Login | Implemented | Implemented | Existing users/sessions | Partial | Middleware tests only | IMPLEMENTED — NOT TESTED |
 | AUTH-02 | Logout/session invalidation | Implemented | Implemented | user_sessions migration | Partial | Route auth only | IMPLEMENTED — NOT TESTED |
 | AUTH-03 | JWT/session validation | Implemented | N/A | Existing session table | Middleware tested | PASS | VERIFIED COMPLETE (middleware scope only) |
@@ -62,12 +63,15 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | ACAD-02 | Department management | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | ACAD-03 | Semester management | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | ACAD-04 | Academic year management | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| ACAD-05 | Academic year / semester permissions | Implemented | N/A | Migration 019 | Not verified against live roles | Not tested | IMPLEMENTED — NOT TESTED |
 | STUD-01 | Student registration options | Implemented | Implemented | Existing academic data | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
 | STUD-02 | Registration verification | Implemented | Implemented | Activation codes | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
 | STUD-03 | Registration submission | Implemented | Implemented | Student/user/profile tables | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
 | STUD-04 | Registration approval/rejection | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | STUD-05 | Student CRUD/profile | Implemented | Admin/student portal | Existing schema | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
-| STUD-06 | Student course selection | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| STUD-06 | Student course selection | Implemented | Present in app | Migration 020 | Partial | courseSelectionRequests.test.js | IMPLEMENTED — NOT TESTED |
+| STUD-07 | Student section allocation | Implemented | Academic Structure page | student_enrollments.section_id | Partial | Input validation tests (2026-11-29) | IMPLEMENTED — NOT TESTED |
+| STUD-08 | Admin course selection requests | Implemented | CourseRequestsPage | Migration 020 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Partial | Auth route tested | IMPLEMENTED — NOT TESTED |
 | TEACH-02 | Teacher profile approval | Implemented | Admin page exists | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
 | TEACH-03 | Teacher course assignment | Implemented | Page exists | Migration 017 | Partial | Not tested | IMPLEMENTED — NOT TESTED |
@@ -118,11 +122,11 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-35 | Print view | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
 | TIME-36 | Teacher timetable | Route exists historically | Teacher portal exists | Existing schema | Not tested | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-37 | Teacher reschedule requests | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
-| TIME-38 | Student timetable | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
-| TIME-39 | Enrollment-based filtering | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
+| TIME-38 | Student timetable | Implemented (department-scoped since 2026-11-29) | StudentPortal | Existing schema | Not tested live (no timetable entries) | SQL shape test only | IMPLEMENTED — NOT TESTED |
+| TIME-39 | Enrollment-based filtering | Implemented in student timetable query (course selection + active enrollment + section) | N/A | Existing schema | Not tested live | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-40 | Timetable notifications | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
 | TIME-41 | Admin/Teacher/Student authorization | Middleware exists | Role UI exists | Roles/permissions | Partial | Partial middleware tests | IMPLEMENTED — NOT TESTED |
-| QA-01 | Backend auth middleware tests | Implemented | N/A | DB mocked | Tested | 19/19 PASS | VERIFIED COMPLETE (middleware scope only) |
+| QA-01 | Backend auth middleware tests | Implemented | N/A | DB mocked | Tested | 19/19 PASS (2026-11-27) | VERIFIED COMPLETE (middleware scope only) |
 | QA-02 | HTTP app integration tests | Implemented | N/A | No live DB workflow | Tested | 8/8 PASS | VERIFIED COMPLETE (tested cases only) |
 | QA-03 | Frontend production build | N/A | Tested | N/A | N/A | PASS | VERIFIED COMPLETE |
 | QA-04 | Full module CRUD integration | Partial | Partial | Not verified | Not verified | Not complete | IN PROGRESS |
@@ -149,45 +153,55 @@ Confirmed current source files and architecture:
 - backend/src/controllers/*
 - backend/src/middleware/authMiddleware.js
 - backend/src/config/db.js
-- backend/database/migrations/001 through 018
+- backend/database/migrations/001 through 020
+- backend/scripts/migrate.js, backend/scripts/migrationChecksum.js
+- backend/src/controllers/studentTimetableController.js, studentSectionAllocationController.js, studentCourseSelectionController.js
 - backend/tests/authMiddleware.test.js
 - backend/tests/app.integration.test.js
 
 Confirmed route families include authentication, students, teachers, courses, departments, semesters, academic years, student course selection, attendance, fees, results, examinations, exam results, leave, messages, password changes, timetable, timetable versions, academic structure and teacher availability.
 
-Confirmed frontend production build passed on 2026-11-27.
-Confirmed backend syntax check passed for 77 JavaScript files on 2026-11-27.
-Confirmed backend automated tests passed 27/27 on 2026-11-27.
+Frontend production build: passed 2026-11-27 on an older commit; NOT re-run on 84ee539 (re-run npm run build locally).
+Observed 2026-11-29: root .env.example (VITE_API_BASE only, tracked) was found deleted in the working tree and not staged; restore it with git restore .env.example.
+Backend syntax check: 86 JavaScript files, 0 errors (2026-11-29, analysis sandbox).
+Backend automated tests: 69/69 passed on the user's machine (2026-11-29, mocked DB). Earlier sandbox run: 60/60 before the migration checksum tests were added.
+Live migration status (npm run db:migrate:status, 2026-11-29): 20 files, 20 recorded, 0 pending, all checksums OK.
 
 ## 5. Incomplete Work Register
 
-- Full frontend/backend API mapping not completed.
-- API environment variable naming requires reconciliation: frontend uses VITE_API_BASE; root .env.example declares VITE_API_BASE_URL.
-- Actual frontend runtime API integration not fully tested.
-- Module-level CRUD success/failure workflows not verified.
-- Full Admin/Teacher/Student data isolation not verified.
-- Actual live database schema and migration status need read-only re-verification.
-- Capacity/lab validation: 8/8 controller-level tests passed using fake DB connections; live DB integration remains unverified.
-- Academic calendar, workload validation, recurring scheduling, drag/drop, bulk scheduling, auto-generation, exports, teacher reschedule requests, student timetable and notifications are not yet established.
-- Existing app.js extraction and test changes remain uncommitted and must be preserved.
+- Frontend production build not re-run on commit 84ee539.
+- Student timetable cannot be verified live: on 2026-11-29 published Version 1 and draft Version 4 both have 0 entries, and both active enrollments have no section.
+- One active student has no active enrollment (3 active students, 2 active enrollments), so that student cannot get a timetable.
+- Test-label data (A-TEST, CSE-LAB-TEST) still exists in the live database.
+- Capacity/lab validation verified only with fake DB connections; live integration unverified.
+- Module-level CRUD success/failure workflows and full Admin/Teacher/Student data isolation not verified end to end.
+- Academic calendar, workload validation, recurring scheduling, drag/drop, bulk scheduling, auto-generation, exports, teacher reschedule requests and notifications are not established.
+- Academic Structure routes use requireRole("admin") only (no requirePermission), unlike academic years/semesters. Decide whether this is intended.
+- Large frontend files (App.jsx about 3500 lines, StudentPortal.jsx about 2000 lines). No refactor planned without a specific reason.
 
 ## 6. Duplicate and Cleanup Register
 
 No duplicate source files confirmed in this recovery pass.
 Historical cleanup removed prior backups/duplicates; do not repeat cleanup without fresh evidence.
-Potentially temporary file: backend/scripts/cleanup_timetable_conflict_test.js. Purpose and safety must be inspected before any removal.
+Backend root contains temporary test helpers that write or delete DB rows (capacity-*.js, create-capacity-test-data.js, publish-capacity-*.js, scripts/*conflict_test.js). Do not run them against the live database. Do not remove any of them without explicit instruction.
+backend/seed.js overwrites the password hash of admin@greenfield.edu and inserts a demo student on ON DUPLICATE KEY. Do not run it on the live database.
 Do not remove any file based on age or naming alone.
 
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–018, sequential, 18 SQL files.
-Migration 018: comprehensive timetable foundation.
-Historical handoff reports 18 total / 18 recorded / 0 pending and says migration 018 was applied. This is historical evidence only; current database status is NOT REVERIFIED.
-Historical handoff reports Published timetable Version 1 must be preserved.
-Historical handoff reports temporary Version 2 and test timetable/availability records were cleaned.
+Current source inventory: 001–020, sequential, 20 SQL files. Next new migration must be 021.
+Migration 019: adds permissions academic_years.manage and semesters.manage to the admin role (INSERT IGNORE).
+Migration 020: creates course_selection_requests and course_selection_request_items (IF NOT EXISTS).
+Live status verified read-only on 2026-11-29: 20 files, 20 recorded, 0 pending (npm run db:migrate:status).
+Migration checksum drift (resolved in code, database untouched):
+- 013 and 014 are recorded under swapped legacy names; content matches the current files. The existing alias logic in migrate.js handles this.
+- 016 and 020 were recorded from LF files; the Windows working tree uses CRLF. Accepted as line-endings-only.
+- 009, 017, 018 and 019 were applied from the earlier project folder. Their recorded checksums match the earlier folder's files (019's exact executed text is not recoverable), and the SQL is identical to the current files after ignoring BOM, line endings and trailing whitespace (verified read-only 2026-11-29).
+- Resolution: backend/scripts/migrationChecksum.js accepts these four only while both the stored checksum and the current file's whitespace-insensitive checksum match pinned values. No schema_migrations row and no applied migration file was edited.
 No migrations are approved or to be executed by this tracker.
-Current DB schema, applied migration checksums, actual records and constraints remain to be verified read-only.
+
+Schema drift (found 2026-11-29): backend/server.js runs CREATE TABLE IF NOT EXISTS at startup for 14 tables that are not created by any migration: attendance_records, courses, examinations, fee_invoices, fee_payments, leave_requests, messages, results, teacher_courses, teacher_profile_requests, teachers, timetable_entries (plus attendance_sessions and teacher_profiles, which migrations also create). A new database cannot be rebuilt from migrations alone. The live database is the source of truth. safe-api-server.js does not run this startup DDL. Any fix needs a new reviewed migration after read-only comparison with the live schema; nothing is to be changed automatically.
 
 ## 8. Test Evidence Register
 
@@ -199,7 +213,11 @@ Current DB schema, applied migration checksums, actual records and constraints r
 | TEST-SYNTAX-001 | 2026-11-27 | Backend syntax | node --check over 77 JS files | No syntax errors | 0 errors | PASS | No data changes |
 | TEST-TIME-CAP-001 | 2026-11-27 | Timetable Create/Update resource validation | Section capacity, room capacity, lab-room requirement and valid lab room | Reject invalid cases and accept valid lab room | 5 passed | PASS | Fake DB connection; no live records |
 | TEST-TIME-PUB-001 | 2026-11-27 | Timetable Publish resource validation | Section capacity, room capacity, lab-room compatibility | Return 409 and rollback; no commit | 3 passed | PASS | Fake DB connection; no live records |
-| TEST-API-MAP-001 | Not yet run | Frontend/API integration | Map frontend requests to backend route/method | Every request maps correctly | Unknown | UNVERIFIED | Read-only inspection |
+| TEST-API-MAP-001 | 2026-11-29 | Frontend/API integration (static) | Compared frontend request paths with backend route files | Every request maps to a route | No missing endpoint found; runtime not exercised | PASS (static only) | Read-only inspection |
+| TEST-STU-TT-001 | 2026-11-29 | Student timetable and section allocation | SQL scopes to student's department; allocation rejects missing body, missing section_id and bad enrollment id | 400 / scoped query | 5 passed (sandbox, mocked DB) | PASS | No live records |
+| TEST-ALL-001 | 2026-11-29 | Full backend suite | npm test | All pass | 69/69 (user's local machine) | PASS | Mocked DB; no live records |
+| TEST-MIG-001 | 2026-11-29 | Migration checksum verification | 9 unit tests: exact, LF/CRLF, BOM, SQL change rejected, pinned entries accepted only for current files | As described | 9 passed | PASS | Mocked; no DB |
+| TEST-DB-LIVE-001 | 2026-11-29 | Live DB, read-only | Read-only scripts (READ ONLY session; SELECT/SHOW only) and npm run db:migrate:status | Schema, roles, permissions and migration history consistent | 20/20 migrations recorded, 36/36 expected tables, roles admin/student/teacher only, admin holds all checked permissions, no active student without department, no year/semester with two published versions | PASS | No writes performed |
 
 Historical timetable conflict tests are reported in the previous handoff, but their exact current test output is not available in this recovery session. Do not count them as current verified evidence. Current capacity/lab controller-level evidence is recorded in TEST-TIME-CAP-001 and TEST-TIME-PUB-001.
 
@@ -256,37 +274,36 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Verify Section Capacity + Room Capacity + Lab-Room Compatibility implementation and test coverage.
+Post-analysis fixes, live DB verification and migration-runner fix (2026-11-29). All verified; code committed locally as 85c8675 (not pushed).
 
-CURRENT TASK STATUS:
-TESTING — 8/8 isolated fake-DB controller tests passed; live DB integration and preservation of published Version 1 remain unverified.
+COMPLETED THIS SESSION (code in commit 85c8675; this tracker is committed separately):
+- studentTimetableController.js: timetable limited to published versions of the student's own department.
+- studentSectionAllocationController.js: returns 400 when body or section_id is missing.
+- backend/tests/studentTimetableAllocation.test.js (5 tests).
+- backend/scripts/migrationChecksum.js (new), backend/scripts/migrate.js (uses it), backend/tests/migrationChecksum.test.js (9 tests).
+- This tracker updated.
 
 NEXT ACTION:
-Perform read-only verification of live DB migration status, relevant capacity/room schema and existing published Version 1. Do not run migrations or modify records.
+Commit this tracker update. Push 85c8675 and the tracker commit only when the user requests it. Then pick the next module with the user.
 
 BLOCKERS:
-- Live DB schema, migration state and published Version 1 preservation not reverified.
-- Live DB schema and migration state not reverified.
-- Full frontend/API integration mapping pending.
+- Frontend production build not re-run on 84ee539 (npm run build).
+- No timetable entries or section assignments exist in the live database, so student timetable cannot be exercised end to end.
 
 REQUIRED APPROVALS:
-- Explicit approval required before any migration execution.
-- Explicit approval required before destructive database changes or real-record modification.
-- Explicit approval required before Git push.
-- No approval currently granted for those actions.
+- Explicit approval before any migration execution (next migration number is 021).
+- Explicit approval before destructive database changes or real-record modification.
+- Explicit approval before Git commit/push.
 
 LAST VERIFIED RESULT:
-- 27/27 backend tests passed on 2026-11-27.
-- Frontend production build passed on 2026-11-27.
-- Backend syntax check passed on 77 files on 2026-11-27.
-- Source contains capacity/lab checks in timetableController.js and timetableVersionController.js; 8/8 isolated controller tests passed on 2026-11-27.
-- Migrations 001–018 exist in backend/database/migrations.
+- User's machine 2026-11-29: npm test 69 tests, 69 pass, 0 fail.
+- User's machine 2026-11-29: npm run db:migrate:status, 20 recorded, 0 pending, all checksums OK, no SQL executed.
 
 Only one implementation task may be active at a time.
 Update this file after every task using observed evidence.
 
 
-## Live Database Verification — 2026-11-27
+## Live Database Verification — 2026-11-27 (historical, pre-019/020)
 
 ### Migration reconciliation
 - Migration status: VERIFIED — READ ONLY.
@@ -334,3 +351,18 @@ Update this file after every task using observed evidence.
 - Section capacity, room capacity and lab-room compatibility: IMPLEMENTED — ISOLATED TESTS PASS; LIVE DATA VERIFICATION BLOCKED.
 - Blocker: No populated timetable and no section-assigned active enrollments.
 - Next action: Review the next timetable module's existing implementation and tracker roadmap before selecting one implementation task. Do not seed, assign, delete or modify real data without explicit approval.
+
+## Live Database Verification — 2026-11-29 (read-only)
+
+Database greenfield_college, MariaDB 10.11.16. Only SELECT/SHOW queries ran, in a READ ONLY session. Counts only; no personal data recorded here.
+
+- Migrations: 20 files, 20 recorded, 0 pending; see section 7 for checksum findings.
+- Tables: all 36 checked tables present (including those created only by server.js startup DDL); 55 tables in total.
+- Roles: admin, student, teacher only. Users: admin 1, student 3, teacher 5. No superadmin role or user.
+- Permissions: admin holds all ten checked permissions, including academic_years.manage and semesters.manage (migration 019 effect present).
+- Students: Active 3, Inactive 6, Pending 4; registration approved 3, pending 4, rejected 6. Active students without department: 0.
+- Teachers: 5, all Active and approved. teacher_courses: 7.
+- Academic data: departments 17, courses 83, academic years 1, semesters 38, sections 1, rooms 2.
+- Enrollments: 2 total, 2 active, 2 active without section. course_selections: 6 (all Selected). course_selection_requests: none.
+- Timetable: version 1 published (department 1, year 1, semester 1), 0 entries; version 4 draft, 0 entries. No year/semester has more than one published version. No timetable entry without a version.
+
