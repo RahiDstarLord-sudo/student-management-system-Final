@@ -685,6 +685,7 @@ export default function TeacherPortal({ user, onLogout }) {
                     Attendance date
                     <input
                       type="date"
+                      max={localDateValue()}
                       value={attendanceDate}
                       onChange={(event) =>
                         setAttendanceDate(event.target.value)

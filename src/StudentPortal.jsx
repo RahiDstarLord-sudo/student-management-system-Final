@@ -802,7 +802,12 @@ function AttendanceTab() {
     const [year, monthNumber] = month.split("-").map(Number);
     const daysInMonth = new Date(year, monthNumber, 0).getDate();
     const firstDay = new Date(year, monthNumber - 1, 1).getDay();
-    const byDate = new Map(records.map((r) => [r.date, r.status.toLowerCase()]));
+    const rank = { absent: 3, late: 2, present: 1 };
+    const byDate = new Map();
+    for (const r of records) {
+      const status = String(r.status).toLowerCase();
+      if (!byDate.has(r.date) || rank[status] > rank[byDate.get(r.date)]) byDate.set(r.date, status);
+    }
     const cells = [
       ...Array(firstDay).fill(null),
       ...Array.from({ length: daysInMonth }, (_, index) => {
@@ -828,7 +833,7 @@ function AttendanceTab() {
   return (
     <>
       <h2 className="sp-title">Attendance</h2>
-      <p className="sp-sub">Your attendance recorded by the college for each day.</p>
+      <p className="sp-sub">Your attendance for each class. A day with several classes shows its lowest status.</p>
 
       <div className="sp-stats">
         <div className="sp-stat"><span>This month</span><strong>{monthPct}%</strong></div>
@@ -876,11 +881,27 @@ function AttendanceTab() {
               <span><i className="lg lg-absent" /> Absent</span>
               <span><i className="lg lg-holiday" /> Not marked</span>
             </div>
+            {marked > 0 && (
+              <table className="sp-table" style={{ marginTop: 16 }}>
+                <thead>
+                  <tr><th>Date</th><th>Course</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {records.map((r, index) => (
+                    <tr key={`${r.date}-${r.sessionId || "day"}-${index}`}>
+                      <td>{r.date}</td>
+                      <td>{r.courseCode ? `${r.courseCode} \u00b7 ${r.courseName}` : "General attendance"}</td>
+                      <td>{r.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </>
         )}
       </section>
       <p className="sp-muted" style={{ marginTop: 14 }}>
-        Attendance percentage = (Present + Late) Ã· total marked days. Minimum 75% is recommended.
+        Attendance percentage = (Present + Late) / classes marked. Minimum 75% is recommended.
       </p>
     </>
   );
