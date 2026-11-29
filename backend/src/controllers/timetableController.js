@@ -6,7 +6,9 @@ const { validateEntryAssignment, findPublishedResourceConflict } = require("../u
 function loadTimetable(req, res) {
   const requestedVersion = req.query.version_id;
   let sql = `
-    SELECT tt.*, c.course_code, c.course_name, t.name AS teacher_name
+    SELECT tt.*, c.course_code, c.course_name, t.name AS teacher_name,
+           DATE_FORMAT(tt.effective_from, '%Y-%m-%d') AS effective_from,
+           DATE_FORMAT(tt.effective_until, '%Y-%m-%d') AS effective_until
     FROM timetable_entries tt
     LEFT JOIN courses c ON c.id = tt.course_id
     LEFT JOIN teachers t ON t.id = tt.teacher_id
@@ -42,6 +44,14 @@ function loadTimetable(req, res) {
     res.json(rows);
   });
 }
+function isCalendarDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function validateTimetable(body) {
   const days = [
     "Monday", "Tuesday", "Wednesday", "Thursday",
@@ -107,7 +117,9 @@ function validateTimetable(body) {
   if (
     (effectiveFrom && !/^\d{4}-\d{2}-\d{2}$/.test(String(effectiveFrom))) ||
     (effectiveUntil && !/^\d{4}-\d{2}-\d{2}$/.test(String(effectiveUntil))) ||
-    (effectiveFrom && effectiveUntil && effectiveFrom > effectiveUntil)
+    (effectiveFrom && effectiveUntil && effectiveFrom > effectiveUntil) ||
+    (effectiveFrom && !isCalendarDate(effectiveFrom)) ||
+    (effectiveUntil && !isCalendarDate(effectiveUntil))
   ) {
     return { error: "Please provide a valid timetable effective date range." };
   }

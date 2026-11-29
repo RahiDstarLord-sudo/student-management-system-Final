@@ -162,6 +162,8 @@ const emptySlot = {
   room_id: "",
   section_id: "",
   session_type: "lecture",
+  effective_from: "",
+  effective_until: "",
   semester: "1st Semester",
   academic_year: "2026–2027"
 };
@@ -176,6 +178,9 @@ export function TimetablePage() {
   const [rooms, setRooms] = useState([]);
   const [sections, setSections] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [scopeOptions, setScopeOptions] = useState({ departments: [], years: [], semesters: [] });
+  const [scopeModal, setScopeModal] = useState(false);
+  const [scope, setScope] = useState({ department_id: "", academic_year_id: "", semester_id: "" });
   const [loading, setLoading] = useState(true);
   const [versionLoading, setVersionLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -248,7 +253,10 @@ export function TimetablePage() {
       fetch(`${API_BASE}/teachers`, { headers: headers() }),
       fetch(`${API_BASE}/academic-structure/rooms`, { headers: headers() }),
       fetch(`${API_BASE}/academic-structure/sections`, { headers: headers() }),
-      fetch(`${API_BASE}/teachers/course-assignments`, { headers: headers() })
+      fetch(`${API_BASE}/teachers/course-assignments`, { headers: headers() }),
+      fetch(`${API_BASE}/departments`, { headers: headers() }),
+      fetch(`${API_BASE}/academic-years`, { headers: headers() }),
+      fetch(`${API_BASE}/semesters`, { headers: headers() })
     ])
       .then(async responses => {
         const results = await Promise.all(responses.map(r => r.json()));
@@ -257,6 +265,11 @@ export function TimetablePage() {
         if (Array.isArray(results[2])) setRooms(results[2]);
         if (Array.isArray(results[3])) setSections(results[3]);
         if (Array.isArray(results[4])) setAssignments(results[4]);
+        setScopeOptions({
+          departments: Array.isArray(results[5]) ? results[5].filter(d => d.status === "Active") : [],
+          years: Array.isArray(results[6]) ? results[6] : [],
+          semesters: Array.isArray(results[7]) ? results[7].filter(s => s.status === "Active") : []
+        });
       })
       .catch(() => {});
   }, []);
@@ -314,7 +327,9 @@ export function TimetablePage() {
       end_time: String(slot.end_time).slice(0, 5),
       session_type: slot.session_type || "lecture",
       room_id: slot.room_id || "",
-      section_id: slot.section_id || ""
+      section_id: slot.section_id || "",
+      effective_from: slot.effective_from || "",
+      effective_until: slot.effective_until || ""
     } : {
       ...emptySlot,
       semester: selectedVersion?.semester_name || emptySlot.semester,
@@ -337,6 +352,8 @@ export function TimetablePage() {
         teacher_id: form.teacher_id || null,
         room_id: form.room_id || null,
         section_id: form.section_id || null,
+        effective_from: form.effective_from || null,
+        effective_until: form.effective_until || null,
         version_id: isLegacy ? null : Number(selectedVersionId)
       };
 
@@ -385,7 +402,7 @@ export function TimetablePage() {
     if (!selectedVersion || busy) return;
 
     if (!window.confirm(
-      `Create a new Draft for ${selectedVersion.department_name}, ${selectedVersion.year_name}, ${selectedVersion.semester_name}?`
+      `Create a new Draft for ${selectedVersion.department_name}, ${selectedVersion.year_name}, ${selectedVersion.semester_name}? It starts with a copy of the classes in the selected version.`
     )) return;
 
     setBusy(true);
@@ -410,6 +427,7 @@ export function TimetablePage() {
           department_id: Number(selectedVersion.department_id),
           academic_year_id: Number(selectedVersion.academic_year_id),
           semester_id: Number(selectedVersion.semester_id),
+          copy_from_version_id: Number(selectedVersion.id),
           title: `${selectedVersion.department_name} ${selectedVersion.year_name} ${selectedVersion.semester_name} Draft v${nextNumber}`
         })
       });
@@ -421,7 +439,41 @@ export function TimetablePage() {
       await refreshVersions(createdId ? String(createdId) : null);
 
       if (createdId) setSelectedVersionId(String(createdId));
-      setNotice("New Draft version created successfully.");
+      setNotice(`New Draft created with ${data.copied_entries ?? 0} classes copied from the selected version.`);
+    } catch (err) {
+      setNotice(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createScopeDraft(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const department = scopeOptions.departments.find(d => String(d.id) === String(scope.department_id));
+      const year = scopeOptions.years.find(y => String(y.id) === String(scope.academic_year_id));
+      const semester = scopeOptions.semesters.find(s => String(s.id) === String(scope.semester_id));
+      const response = await fetch(`${API_BASE}/timetable/versions`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          department_id: Number(scope.department_id),
+          academic_year_id: Number(scope.academic_year_id),
+          semester_id: Number(scope.semester_id),
+          title: [department?.department_name, year?.year_name, semester?.semester_name, "Draft"].filter(Boolean).join(" ")
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not create the timetable.");
+      const createdId = data.version?.id;
+      await refreshVersions(createdId ? String(createdId) : null);
+      if (createdId) setSelectedVersionId(String(createdId));
+      setScopeModal(false);
+      setScope({ department_id: "", academic_year_id: "", semester_id: "" });
+      setNotice("New timetable Draft created.");
     } catch (err) {
       setNotice(err.message);
     } finally {
@@ -495,8 +547,16 @@ export function TimetablePage() {
           <div className="module-row-actions">
             <button
               className="module-button module-button-quiet"
+              onClick={() => setScopeModal(true)}
+              disabled={busy}
+            >
+              + New timetable
+            </button>
+            <button
+              className="module-button module-button-quiet"
               onClick={createDraft}
               disabled={!selectedVersion || busy}
+              title="Copy the selected version into a new Draft"
             >
               + New Draft
             </button>
@@ -804,6 +864,23 @@ export function TimetablePage() {
               <Field label="Academic year">
                 <input required value={form.academic_year} readOnly />
               </Field>
+
+              <Field label="Effective from (optional)">
+                <input
+                  type="date"
+                  value={form.effective_from || ""}
+                  onChange={e => setForm({ ...form, effective_from: e.target.value })}
+                />
+              </Field>
+
+              <Field label="Effective until (optional)">
+                <input
+                  type="date"
+                  min={form.effective_from || undefined}
+                  value={form.effective_until || ""}
+                  onChange={e => setForm({ ...form, effective_until: e.target.value })}
+                />
+              </Field>
             </div>
 
             <FormActions
@@ -811,6 +888,41 @@ export function TimetablePage() {
               busy={busy}
               label={editing ? "Update schedule" : "Add to Draft"}
             />
+          </form>
+        </Modal>
+      )}
+
+      {scopeModal && (
+        <Modal title="New timetable" onClose={() => setScopeModal(false)}>
+          <form className="module-form" onSubmit={createScopeDraft}>
+            <div className="module-form-grid">
+              <Field label="Department">
+                <select required value={scope.department_id}
+                  onChange={e => setScope({ ...scope, department_id: e.target.value, semester_id: "" })}>
+                  <option value="">Select department</option>
+                  {scopeOptions.departments.map(d => (
+                    <option key={d.id} value={d.id}>{d.department_code} · {d.department_name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Academic year">
+                <select required value={scope.academic_year_id}
+                  onChange={e => setScope({ ...scope, academic_year_id: e.target.value })}>
+                  <option value="">Select academic year</option>
+                  {scopeOptions.years.map(y => <option key={y.id} value={y.id}>{y.year_name}</option>)}
+                </select>
+              </Field>
+              <Field label="Semester">
+                <select required value={scope.semester_id} disabled={!scope.department_id}
+                  onChange={e => setScope({ ...scope, semester_id: e.target.value })}>
+                  <option value="">{scope.department_id ? "Select semester" : "Select department first"}</option>
+                  {scopeOptions.semesters
+                    .filter(s => String(s.department_id) === String(scope.department_id))
+                    .map(s => <option key={s.id} value={s.id}>{s.semester_name}</option>)}
+                </select>
+              </Field>
+            </div>
+            <FormActions onCancel={() => setScopeModal(false)} busy={busy} label="Create Draft" />
           </form>
         </Modal>
       )}

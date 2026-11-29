@@ -4,12 +4,23 @@
 // teacher who holds an active assignment for that course in the version's academic year and
 // semester (and section, when the assignment names one). Legacy entries (no version) are left
 // to the earlier rules.
+// Dates arrive as YYYY-MM-DD text or as a Date read from a DATE column (local midnight).
+function dateText(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (value instanceof Date) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  }
+  return String(value).slice(0, 10);
+}
+
 async function validateEntryAssignment(connection, values) {
   values.teacherCourseId = null;
   if (values.versionId === null || values.versionId === undefined) return null;
 
   const [versions] = await connection.query(
-    `SELECT tv.department_id, tv.academic_year_id, tv.semester_id, ay.year_name, s.semester_name
+    `SELECT tv.department_id, tv.academic_year_id, tv.semester_id, ay.year_name, s.semester_name,
+            DATE_FORMAT(ay.start_date, '%Y-%m-%d') AS year_start, DATE_FORMAT(ay.end_date, '%Y-%m-%d') AS year_end
      FROM timetable_versions tv
      INNER JOIN academic_years ay ON ay.id = tv.academic_year_id
      INNER JOIN semesters s ON s.id = tv.semester_id
@@ -22,6 +33,13 @@ async function validateEntryAssignment(connection, values) {
   if (String(version.year_name).trim() !== String(values.academicYear).trim() ||
       String(version.semester_name).trim() !== String(values.semester).trim()) {
     return { status: 400, error: "The timetable entry academic year and semester must match the selected version." };
+  }
+
+  const from = dateText(values.effectiveFrom);
+  const until = dateText(values.effectiveUntil);
+  if ((from && version.year_start && from < version.year_start) ||
+      (until && version.year_end && until > version.year_end)) {
+    return { status: 400, error: `Effective dates must fall within the academic year (${version.year_start} to ${version.year_end}).` };
   }
 
   if (values.sectionId !== null && values.sectionId !== undefined) {

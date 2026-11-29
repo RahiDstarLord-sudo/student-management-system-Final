@@ -39,6 +39,11 @@ async function createTimetableVersion(req, res) {
   const academicYearId = Number(req.body.academic_year_id);
   const semesterId = Number(req.body.semester_id);
   const title = String(req.body.title || "").trim().slice(0, 150) || null;
+  const copyFromId = req.body.copy_from_version_id === undefined || req.body.copy_from_version_id === null || req.body.copy_from_version_id === ""
+    ? null : Number(req.body.copy_from_version_id);
+  if (copyFromId !== null && (!Number.isInteger(copyFromId) || copyFromId < 1)) {
+    return res.status(400).json({ error: "copy_from_version_id must be a valid timetable version." });
+  }
 
   if (
     !Number.isInteger(departmentId) || departmentId < 1 ||
@@ -70,7 +75,7 @@ async function createTimetableVersion(req, res) {
     transactionStarted = true;
 
     const [departmentRows] = await connection.query(
-      "SELECT id FROM departments WHERE id = ? FOR UPDATE",
+      "SELECT id FROM departments WHERE id = ? AND status = 'Active' FOR UPDATE",
       [departmentId]
     );
 
@@ -80,7 +85,7 @@ async function createTimetableVersion(req, res) {
     );
 
     const [semesterRows] = await connection.query(
-      "SELECT id FROM semesters WHERE id = ? AND department_id = ?",
+      "SELECT id FROM semesters WHERE id = ? AND department_id = ? AND status = 'Active'",
       [semesterId, departmentId]
     );
 
@@ -90,6 +95,23 @@ async function createTimetableVersion(req, res) {
       return res.status(400).json({
         error: "Selected department, academic year or semester is invalid. Semester must belong to the selected department."
       });
+    }
+
+    if (copyFromId !== null) {
+      const [sourceRows] = await connection.query(
+        "SELECT id, department_id, academic_year_id, semester_id FROM timetable_versions WHERE id = ? LIMIT 1",
+        [copyFromId]
+      );
+      if (!sourceRows.length ||
+          Number(sourceRows[0].department_id) !== departmentId ||
+          Number(sourceRows[0].academic_year_id) !== academicYearId ||
+          Number(sourceRows[0].semester_id) !== semesterId) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(400).json({
+          error: "A draft can only copy a version of the same department, academic year and semester."
+        });
+      }
     }
 
     const [numberRows] = await connection.query(
@@ -117,6 +139,20 @@ async function createTimetableVersion(req, res) {
       ]
     );
 
+    let copiedEntries = 0;
+    if (copyFromId !== null) {
+      const [copyResult] = await connection.query(
+        `INSERT INTO timetable_entries
+          (day_of_week, start_time, end_time, course_id, teacher_id, room, semester, academic_year,
+           version_id, teacher_course_id, section_id, room_id, effective_from, effective_until, session_type, notes)
+         SELECT day_of_week, start_time, end_time, course_id, teacher_id, room, semester, academic_year,
+                ?, teacher_course_id, section_id, room_id, effective_from, effective_until, session_type, notes
+         FROM timetable_entries WHERE version_id = ? ORDER BY id`,
+        [result.insertId, copyFromId]
+      );
+      copiedEntries = Number(copyResult.affectedRows || 0);
+    }
+
     await connection.commit();
     transactionStarted = false;
 
@@ -125,6 +161,8 @@ async function createTimetableVersion(req, res) {
       entityType: "timetable_version",
       entityId: result.insertId,
       newValues: {
+        copied_from_version_id: copyFromId,
+        copied_entries: copiedEntries,
         department_id: departmentId,
         academic_year_id: academicYearId,
         semester_id: semesterId,
@@ -137,6 +175,7 @@ async function createTimetableVersion(req, res) {
     return res.status(201).json({
       success: true,
       message: "Draft timetable version created.",
+      copied_entries: copiedEntries,
       version: {
         id: result.insertId,
         department_id: departmentId,
