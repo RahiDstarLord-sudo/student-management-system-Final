@@ -14,6 +14,8 @@ import TeacherProfileApprovalsPage from "./TeacherProfileApprovalsPage";
 import TeacherAvailabilityPage from "./TeacherAvailabilityPage";
 import AttendanceReportsPage from "./AttendanceReportsPage";
 import ResultApprovalsPanel from "./ResultApprovalsPanel";
+import FeeReportsPage from "./FeeReportsPage";
+import { printReceipt } from "./feeReceipt";
 
 /* =========================================================
    01. API CONFIGURATION & AUTHENTICATION
@@ -61,6 +63,7 @@ const navigation = [
     heading: "ADMINISTRATION",
     items: [
       { label: "Fees & Payments", icon: "FE" },
+      { label: "Fee Reports", icon: "FR" },
       { label: "Leave Requests", icon: "LV" },
       { label: "Messages", icon: "MS" },
       { label: "Settings", icon: "SE" },
@@ -1132,6 +1135,8 @@ if (user.role !== "admin") {
           ) : activePage === "Courses" ? (
             <CourseManagementPage />
 
+          ) : activePage === "Fee Reports" ? (
+            <FeeReportsPage />
           ) : activePage === "Fees & Payments" ? (
             <FeeManagementPage students={students} />
 
@@ -2287,9 +2292,11 @@ function AttendanceManagementPage() {
 ========================================================= */
 
 function FeeManagementPage({ students }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const emptyInvoice = {
     studentId: "",
+    feeTypeId: "",
     title: "",
     amount: "",
     dueDate: today,
@@ -2310,6 +2317,17 @@ function FeeManagementPage({ students }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
+  const [feeTypes, setFeeTypes] = useState([]);
+
+  async function openReceipt(payment) {
+    setError("");
+    try {
+      const receipt = await request(`/fees/payments/${payment.id}/receipt`);
+      if (!printReceipt(receipt)) setError("Allow pop-ups for this site to print the receipt.");
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function request(path, options = {}) {
     const response = await fetch(`${API_BASE}${path}`, {
@@ -2340,6 +2358,7 @@ function FeeManagementPage({ students }) {
 
   useEffect(() => {
     loadInvoices();
+    request("/fee-types").then((rows) => setFeeTypes(Array.isArray(rows) ? rows.filter((t) => t.status === "Active") : [])).catch(() => setFeeTypes([]));
   }, []);
 
   function updateInvoiceField(event) {
@@ -2401,15 +2420,15 @@ function FeeManagementPage({ students }) {
   }
 
   async function deleteInvoice(invoice) {
-    const confirmed = window.confirm(
-      `Delete invoice ${invoice.invoiceNo}? Its payment history will also be deleted.`
+    const reason = window.prompt(
+      `Cancel invoice ${invoice.invoiceNo}? It is kept as Cancelled (an invoice with payments cannot be cancelled). Reason:`
     );
-    if (!confirmed) return;
+    if (reason === null) return;
     setError("");
     setMessage("");
     try {
-      await request(`/fees/${invoice.id}`, { method: "DELETE" });
-      setMessage("Invoice deleted successfully.");
+      await request(`/fees/${invoice.id}`, { method: "DELETE", body: JSON.stringify({ reason }) });
+      setMessage("Invoice cancelled.");
       await loadInvoices();
     } catch (err) {
       setError(err.message);
@@ -2482,6 +2501,13 @@ function FeeManagementPage({ students }) {
             </select>
           </label>
           <label className="fee-field">
+            <span>Fee category</span>
+            <select name="feeTypeId" value={form.feeTypeId} onChange={updateInvoiceField}>
+              <option value="">No category</option>
+              {feeTypes.map((type) => <option key={type.id} value={type.id}>{type.fee_name}</option>)}
+            </select>
+          </label>
+          <label className="fee-field">
             <span>Fee description</span>
             <input name="title" value={form.title} onChange={updateInvoiceField} placeholder="e.g. Semester tuition fee" maxLength={180} required />
           </label>
@@ -2530,16 +2556,16 @@ function FeeManagementPage({ students }) {
                       <tr>
                         <td className="record-id">{invoice.invoiceNo}</td>
                         <td><strong>{invoice.studentName}</strong><div className="fee-muted">{invoice.studentId}</div></td>
-                        <td>{invoice.title}</td>
+                        <td>{invoice.title}{invoice.feeType ? <div className="fee-muted">{invoice.feeType}</div> : null}</td>
                         <td>৳{invoice.amount.toLocaleString("en-BD")}</td>
                         <td>৳{invoice.paid.toLocaleString("en-BD")}</td>
                         <td>৳{invoice.due.toLocaleString("en-BD")}</td>
                         <td>{invoice.dueDate}</td>
-                        <td><span className={`fee-status fee-status-${invoice.status.toLowerCase()}`}>{invoice.status}</span></td>
+                        <td><span className={`fee-status fee-status-${invoice.status.toLowerCase()}`}>{invoice.status}</span>{invoice.isOverdue ? <div className="fee-muted" style={{ color: "#b42318" }}>Overdue</div> : null}</td>
                         <td>
                           <div className="fee-row-actions">
                             {invoice.due > 0 && <button className="fee-action-button" onClick={() => openPayment(invoice)}>Record payment</button>}
-                            <button className="fee-delete-button" onClick={() => deleteInvoice(invoice)}>Delete</button>
+                            {invoice.status !== "Cancelled" && invoice.payments.length === 0 && <button className="fee-delete-button" onClick={() => deleteInvoice(invoice)}>Cancel</button>}
                           </div>
                         </td>
                       </tr>
@@ -2551,8 +2577,9 @@ function FeeManagementPage({ students }) {
                               <div className="fee-payment-list">
                                 {invoice.payments.map((payment) => (
                                   <span key={payment.id}>
-                                    {payment.paid_at} · {payment.payment_method} · ৳{Number(payment.amount).toLocaleString("en-BD")}
+                                    {payment.receipt_no} · {payment.paid_at} · {payment.payment_method} · ৳{Number(payment.amount).toLocaleString("en-BD")}
                                     {payment.reference_no ? ` · ${payment.reference_no}` : ""}
+                                    {" "}<button type="button" className="fee-action-button" onClick={() => openReceipt(payment)}>Receipt</button>
                                   </span>
                                 ))}
                               </div>
@@ -2579,7 +2606,7 @@ function FeeManagementPage({ students }) {
               <label>Payment amount (BDT)<input type="number" min="0.01" max={paymentInvoice.due} step="0.01" value={paymentForm.amount} onChange={(event) => setPaymentForm({ ...paymentForm, amount: event.target.value })} required /></label>
               <label>Payment method<select value={paymentForm.paymentMethod} onChange={(event) => setPaymentForm({ ...paymentForm, paymentMethod: event.target.value })}><option>Cash</option><option>Bank transfer</option><option>Card</option><option>Mobile banking</option><option>Other</option></select></label>
               <label>Reference number (optional)<input value={paymentForm.referenceNo} onChange={(event) => setPaymentForm({ ...paymentForm, referenceNo: event.target.value })} maxLength="100" /></label>
-              <label>Payment date<input type="date" value={paymentForm.paidAt} onChange={(event) => setPaymentForm({ ...paymentForm, paidAt: event.target.value })} required /></label>
+              <label>Payment date<input type="date" max={today} value={paymentForm.paidAt} onChange={(event) => setPaymentForm({ ...paymentForm, paidAt: event.target.value })} required /></label>
               <div className="modal-actions">
                 <button className="button button-outline" type="button" onClick={() => setPaymentInvoice(null)}>Cancel</button>
                 <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving..." : "Save payment"}</button>

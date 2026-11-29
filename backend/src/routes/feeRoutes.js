@@ -8,10 +8,17 @@ const {
   recordFeePayment,
   deleteFee,
   getMyFees,
+  listFeeTypes,
+  createFeeType,
+  updateFeeType,
+  getPaymentReceipt,
+  getMyPaymentReceipt,
+  getFeeReport,
 } = require("../controllers/feeController");
 
 const {
   requireAuth,
+  requireRole,
   requirePermission,
 } = require("../middleware/authMiddleware");
 
@@ -53,5 +60,14 @@ router.delete(
 
 // Student: view own fee invoices.
 router.get("/my/fees", requireAuth, requireStudent, getMyFees);
+router.get("/my/fees/payments/:paymentId/receipt", requireAuth, requireStudent, getMyPaymentReceipt);
+
+// Administrator: fee categories, receipts and the financial report.
+const feeAdmin = [requireAuth, requireRole("admin"), requirePermission("fees.manage")];
+router.get("/fee-types", ...feeAdmin, listFeeTypes);
+router.post("/fee-types", ...feeAdmin, createFeeType);
+router.put("/fee-types/:id", ...feeAdmin, updateFeeType);
+router.get("/fees/report", ...feeAdmin, getFeeReport);
+router.get("/fees/payments/:paymentId/receipt", ...feeAdmin, getPaymentReceipt);
 
 module.exports = router;

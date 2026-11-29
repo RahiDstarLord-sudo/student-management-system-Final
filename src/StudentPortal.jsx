@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "./StudentPortal.css";
 import { API_ORIGIN } from "./services/apiConfig";
+import { printReceipt } from "./feeReceipt";
 
 // Talks to the backend with the login token and returns the JSON answer
 async function api(path, options = {}) {
@@ -1863,13 +1864,18 @@ function FeesTab({ student }) {
           <div className="sp-card-head"><h3>Payment history</h3></div>
           <div className="table-scroll">
             <table className="sp-table">
-              <thead><tr><th>DATE</th><th>INVOICE</th><th>METHOD</th><th>REFERENCE</th><th>AMOUNT</th></tr></thead>
+              <thead><tr><th>DATE</th><th>INVOICE</th><th>METHOD</th><th>REFERENCE</th><th>AMOUNT</th><th>RECEIPT</th></tr></thead>
               <tbody>
                 {invoices.flatMap((invoice) => (invoice.payments || []).map((payment) => (
                   <tr key={payment.id}>
                     <td>{formatFeeDate(payment.paid_at)}</td><td>{invoice.invoiceNo}</td>
                     <td>{payment.payment_method}</td><td>{payment.reference_no || "â€”"}</td>
                     <td>{taka(Number(payment.amount))}</td>
+                    <td>
+                      <button type="button" className="button button-outline" onClick={() => api(`/api/my/fees/payments/${payment.id}/receipt`).then((receipt) => printReceipt(receipt)).catch(() => {})}>
+                        {payment.receipt_no || "Receipt"}
+                      </button>
+                    </td>
                   </tr>
                 )))}
               </tbody>
