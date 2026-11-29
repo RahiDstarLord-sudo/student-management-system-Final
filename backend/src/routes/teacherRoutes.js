@@ -26,6 +26,8 @@ const {
   saveMyExamMark,
 } = require("../controllers/teacherMarksController");
 
+const { getMyTeacherMessages } = require("../controllers/teacherMessageController");
+
 const {
   requireAuth,
   requireTeacher,
@@ -44,6 +46,7 @@ router.get("/me", requireAuth, requireTeacher, getMyTeacherProfile);
 router.get("/me/courses", requireAuth, requireTeacher, getMyTeacherCourses);
 router.get("/me/students", requireAuth, requireTeacher, getMyTeacherStudents);
 router.get("/me/timetable", requireAuth, requireTeacher, getMyTeacherTimetable);
+router.get("/me/messages", requireAuth, requireTeacher, getMyTeacherMessages);
 router.get("/me/exam-courses", requireAuth, requireTeacher, getMyExamCourses);
 router.get("/me/exam-courses/:examCourseId/students", requireAuth, requireTeacher, getMyExamCourseStudents);
 router.put("/me/exam-courses/:examCourseId/marks", requireAuth, requireTeacher, saveMyExamMark);

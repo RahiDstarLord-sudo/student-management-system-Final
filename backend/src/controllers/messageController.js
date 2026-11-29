@@ -32,10 +32,12 @@ function sendMessage(req, res) {
   }
 
   const role = recipient_role === "all_students" ? "student" : "staff";
+  // The system has exactly three roles; "staff" messages go to teacher accounts.
+  const userRole = role === "student" ? "student" : "teacher";
 
   db.query(
     "SELECT id FROM users WHERE role=? AND id<>?",
-    [role, req.user.id],
+    [userRole, req.user.id],
     (findErr, recipients) => {
       if (findErr) {
         return res.status(500).json({ error: "Could not find message recipients" });
@@ -43,7 +45,7 @@ function sendMessage(req, res) {
 
       if (!recipients.length) {
         return res.status(400).json({
-          error: `There are no ${role} accounts to receive this message yet.`,
+          error: `There are no ${userRole} accounts to receive this message yet.`,
         });
       }
 
