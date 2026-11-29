@@ -8,7 +8,8 @@ function loadFeeInvoices(whereSql, params, res, errorMessage) {
   const sql = `
     SELECT f.id, f.invoice_no, f.student_id, f.title, f.amount,
            DATE_FORMAT(f.due_date, '%Y-%m-%d') AS due_date,
-           f.notes, f.created_at, s.name AS student_name,
+           f.notes, f.created_at, f.status AS invoice_status,
+           f.cancel_reason, s.name AS student_name,
            COALESCE(SUM(p.amount), 0) AS paid_amount
     FROM fee_invoices f
     JOIN students s ON s.student_id = f.student_id
@@ -55,7 +56,8 @@ function loadFeeInvoices(whereSql, params, res, errorMessage) {
           invoices.map((invoice) => {
             const amount = Number(invoice.amount);
             const paid = Number(invoice.paid_amount);
-            const due = Math.max(0, amount - paid);
+            const cancelled = invoice.invoice_status === "Cancelled";
+            const due = cancelled ? 0 : Math.max(0, amount - paid);
 
             return {
               id: invoice.id,
@@ -68,7 +70,14 @@ function loadFeeInvoices(whereSql, params, res, errorMessage) {
               due,
               dueDate: invoice.due_date,
               notes: invoice.notes || "",
-              status: due <= 0 ? "Paid" : paid > 0 ? "Partial" : "Unpaid",
+              cancelReason: invoice.cancel_reason || "",
+              status: cancelled
+                ? "Cancelled"
+                : due <= 0
+                  ? "Paid"
+                  : paid > 0
+                    ? "Partial"
+                    : "Unpaid",
               payments: paymentMap.get(invoice.id) || [],
             };
           })
@@ -201,7 +210,7 @@ function recordFeePayment(req, res) {
       }
 
       connection.query(
-        `SELECT f.amount, f.invoice_no, f.student_id,
+        `SELECT f.amount, f.invoice_no, f.student_id, f.status,
                 (SELECT COALESCE(SUM(p.amount), 0)
                  FROM fee_payments p WHERE p.fee_id = f.id) AS paid
          FROM fee_invoices f
@@ -224,6 +233,16 @@ function recordFeePayment(req, res) {
           }
 
           const invoice = rows[0];
+
+          if (invoice.status === "Cancelled") {
+            return connection.rollback(() => {
+              connection.release();
+              res.status(409).json({
+                error: "A cancelled invoice cannot receive payments",
+              });
+            });
+          }
+
           const oldPaidAmount = Number(invoice.paid);
           const due = Number(invoice.amount) - oldPaidAmount;
 
@@ -307,7 +326,8 @@ function recordFeePayment(req, res) {
   });
 }
 
-// Staff: delete an invoice and its payment history.
+// Staff: cancel an invoice. Invoices are never deleted, and an invoice that
+// already has payments cannot be cancelled, so payment history stays auditable.
 function deleteFee(req, res) {
   const feeId = Number(req.params.id);
 
@@ -315,10 +335,14 @@ function deleteFee(req, res) {
     return res.status(400).json({ error: "Invalid invoice ID" });
   }
 
+  const reason = String((req.body && req.body.reason) || "").trim().slice(0, 255) || null;
+
   db.query(
-    `SELECT id, invoice_no, student_id, title, amount, due_date, notes
-     FROM fee_invoices
-     WHERE id = ?`,
+    `SELECT f.id, f.invoice_no, f.student_id, f.title, f.amount, f.due_date,
+            f.notes, f.status,
+            (SELECT COUNT(*) FROM fee_payments p WHERE p.fee_id = f.id) AS payment_count
+     FROM fee_invoices f
+     WHERE f.id = ?`,
     [feeId],
     (selectErr, rows) => {
       if (selectErr) {
@@ -334,23 +358,35 @@ function deleteFee(req, res) {
 
       const oldInvoice = rows[0];
 
+      if (oldInvoice.status === "Cancelled") {
+        return res.status(409).json({ error: "Invoice is already cancelled" });
+      }
+
+      if (Number(oldInvoice.payment_count) > 0) {
+        return res.status(409).json({
+          error: "An invoice with recorded payments cannot be cancelled",
+        });
+      }
+
       db.query(
-        "DELETE FROM fee_invoices WHERE id = ?",
-        [feeId],
+        `UPDATE fee_invoices
+         SET status = 'Cancelled', cancelled_at = NOW(), cancel_reason = ?
+         WHERE id = ? AND status = 'Active'`,
+        [reason, feeId],
         (err, result) => {
           if (err) {
             console.error(err);
             return res.status(500).json({
-              error: "Could not delete fee invoice",
+              error: "Could not cancel fee invoice",
             });
           }
 
           if (!result.affectedRows) {
-            return res.status(404).json({ error: "Invoice not found" });
+            return res.status(409).json({ error: "Invoice is already cancelled" });
           }
 
           writeAuditLog(req, {
-            action: "FEE_INVOICE_DELETED",
+            action: "FEE_INVOICE_CANCELLED",
             entityType: "fee_invoice",
             entityId: feeId,
             oldValues: {
@@ -360,19 +396,20 @@ function deleteFee(req, res) {
               amount: oldInvoice.amount,
               dueDate: oldInvoice.due_date,
               notes: oldInvoice.notes,
+              status: "Active",
             },
+            newValues: { status: "Cancelled", reason },
           });
 
           res.json({
             success: true,
-            message: "Invoice deleted successfully",
+            message: "Invoice cancelled successfully",
           });
         }
       );
     }
   );
 }
-
 // Student: view only invoices belonging to the authenticated student.
 function getMyFees(req, res) {
   loadFeeInvoices(
