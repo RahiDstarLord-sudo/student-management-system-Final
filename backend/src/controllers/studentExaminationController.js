@@ -29,6 +29,7 @@ function getMyExaminations(req, res) {
      AND LOWER(en.status) = 'active'
     WHERE e.status <> 'Cancelled'
       AND (e.semester_id IS NULL OR e.semester_id = cs.semester_id)
+      AND (e.academic_year_id IS NULL OR e.academic_year_id = cs.academic_year_id)
     ORDER BY e.start_date ASC, c.course_code ASC
   `;
 

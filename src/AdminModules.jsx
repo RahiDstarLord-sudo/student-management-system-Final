@@ -48,7 +48,7 @@ function Modal({ title, onClose, children }) {
 function Field({ label, children }) { return <label className="module-field"><span>{label}</span>{children}</label>; }
 function FormActions({ onCancel, busy, label = "Save changes" }) { return <div className="module-form-actions"><button type="button" className="module-button module-button-quiet" onClick={onCancel}>Cancel</button><button className="module-button module-button-primary" disabled={busy}>{busy ? "Saving…" : label}</button></div>; }
 
-const emptyExam = { name: "", exam_type: "Midterm", academic_year: "2026–2027", start_date: "", end_date: "", status: "Upcoming" };
+const emptyExam = { name: "", exam_type: "Midterm", academic_year_id: "", semester_id: "", start_date: "", end_date: "", status: "Upcoming" };
 export function ExaminationsPage() {
   const { items, loading, error, refresh } = useResource("/examinations");
   const [query, setQuery] = useState("");
@@ -64,7 +64,18 @@ export function ExaminationsPage() {
   const [courseBusy, setCourseBusy] = useState(false);
   const [courseLoading, setCourseLoading] = useState(false);
   const [courseError, setCourseError] = useState("");
-  const filtered = useMemo(() => items.filter(x => `${x.name} ${x.exam_type} ${x.academic_year}`.toLowerCase().includes(query.toLowerCase())), [items, query]);
+  const [examYears, setExamYears] = useState([]);
+  const [examSemesters, setExamSemesters] = useState([]);
+  useEffect(() => {
+    Promise.all([
+      fetch(`${API_BASE}/academic-years`, { headers: headers() }).then(r => r.json()).catch(() => []),
+      fetch(`${API_BASE}/semesters`, { headers: headers() }).then(r => r.json()).catch(() => [])
+    ]).then(([years, semesters]) => {
+      setExamYears(Array.isArray(years) ? years : []);
+      setExamSemesters(Array.isArray(semesters) ? semesters : []);
+    });
+  }, []);
+  const filtered = useMemo(() => items.filter(x => `${x.name} ${x.exam_type} ${x.academic_year} ${x.department_code || ""} ${x.semester_name || ""}`.toLowerCase().includes(query.toLowerCase())), [items, query]);
 
   async function openCourseManager(exam) {
     setCourseModal(exam);
@@ -101,7 +112,7 @@ export function ExaminationsPage() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not assign course.");
-      setExamCourses(current => [...current, data].sort((a,b) => String(a.course_code).localeCompare(String(b.course_code))));
+      setExamCourses(current => [...current, data].sort((x, y) => String(x.course_code).localeCompare(String(y.course_code))));
       setCourseForm({ course_id: "", max_marks: "100", pass_marks: "33" });
     } catch (err) {
       setCourseError(err.message || "Could not assign course.");
@@ -117,27 +128,27 @@ export function ExaminationsPage() {
       const response = await fetch(`${API_BASE}/examinations/${courseModal.id}/courses/${examCourseId}`, { method: "DELETE", headers: headers() });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not remove course.");
-      setExamCourses(current => current.filter(item => item.id !== examCourseId));
+      setExamCourses(current => current.filter(item => Number(item.course_id) !== Number(examCourseId)));
     } catch (err) {
       setCourseError(err.message || "Could not remove course.");
     }
   }
-  const openForm = exam => { setEditing(exam); setForm(exam ? { ...exam, start_date: String(exam.start_date || "").slice(0,10), end_date: String(exam.end_date || "").slice(0,10) } : emptyExam); setModal(true); };
+  const openForm = exam => { setEditing(exam); setForm(exam ? { name: exam.name, exam_type: exam.exam_type, status: exam.status, academic_year_id: exam.academic_year_id ? String(exam.academic_year_id) : "", semester_id: exam.semester_id ? String(exam.semester_id) : "", start_date: exam.start_date || "", end_date: exam.end_date || "" } : emptyExam); setModal(true); };
   async function save(e) { e.preventDefault(); setBusy(true); setNotice(""); try { const response = await fetch(`${API_BASE}/examinations${editing ? `/${editing.id}` : ""}`, { method: editing ? "PUT" : "POST", headers: headers(), body: JSON.stringify(form) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Unable to save exam."); setModal(false); await refresh(); setNotice(editing ? "Examination updated." : "Examination created."); } catch (err) { setNotice(err.message); } finally { setBusy(false); } }
-  async function remove(id) { if (!window.confirm("Delete this examination and its schedule?")) return; try { const r = await fetch(`${API_BASE}/examinations/${id}`, { method: "DELETE", headers: headers() }); const d = await r.json(); if (!r.ok) throw new Error(d.error || "Could not delete exam."); await refresh(); } catch (e) { setNotice(e.message); } }
+  async function remove(id) { if (!window.confirm("Delete this examination? An examination with courses cannot be deleted; set it to Cancelled instead.")) return; try { const r = await fetch(`${API_BASE}/examinations/${id}`, { method: "DELETE", headers: headers() }); const d = await r.json(); if (!r.ok) throw new Error(d.error || "Could not delete exam."); await refresh(); } catch (e) { setNotice(e.message); } }
   return <div className="module-page"><PageIntro eyebrow="ACADEMIC MANAGEMENT" title="Examinations" description="Plan examination periods and keep academic schedules organised." action={<button className="module-button module-button-primary" onClick={() => openForm(null)}>＋ Create examination</button>} />
     <div className="module-stats"><Stat label="Total examinations" value={items.length} note="Across academic years"/><Stat label="Upcoming" value={items.filter(x => x.status === "Upcoming").length} note="Scheduled to take place"/><Stat label="Completed" value={items.filter(x => x.status === "Completed").length} note="Finished examination periods"/></div>
     <section className="module-panel"><div className="module-toolbar"><div><h3>Examination register</h3><p>Manage exam dates, type and current status</p></div><input className="module-search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search examinations…"/></div>
       {notice && <div className="module-notice">{notice}</div>}{error && <div className="module-error">{error}</div>}
-      {loading ? <div className="module-loading">Loading examinations…</div> : filtered.length ? <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Examination</th><th>Type</th><th>Academic year</th><th>Start date</th><th>End date</th><th>Status</th><th/></tr></thead><tbody>{filtered.map(x => <tr key={x.id}><td><strong>{x.name}</strong><small>EXM-{String(x.id).padStart(4,"0")}</small></td><td>{x.exam_type}</td><td>{x.academic_year}</td><td>{String(x.start_date).slice(0,10)}</td><td>{String(x.end_date).slice(0,10)}</td><td><Status>{x.status}</Status></td><td><div className="module-row-actions"><button onClick={() => openCourseManager(x)}>Courses</button><button onClick={() => openForm(x)}>Edit</button><button className="danger" onClick={() => remove(x.id)}>Delete</button></div></td></tr>)}</tbody></table></div> : <EmptyState title="No examinations yet" message="Create your first examination to start managing the academic calendar."/>}
+      {loading ? <div className="module-loading">Loading examinations…</div> : filtered.length ? <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Examination</th><th>Type</th><th>Academic year</th><th>Semester</th><th>Start date</th><th>End date</th><th>Status</th><th/></tr></thead><tbody>{filtered.map(x => <tr key={x.id}><td><strong>{x.name}</strong><small>EXM-{String(x.id).padStart(4,"0")}</small></td><td>{x.exam_type}</td><td>{x.academic_year}</td><td>{x.semester_name ? `${x.department_code || ""} ${x.semester_name}`.trim() : "Not set"}</td><td>{x.start_date}</td><td>{x.end_date}</td><td><Status>{x.status}</Status></td><td><div className="module-row-actions"><button onClick={() => openCourseManager(x)}>Courses</button><button onClick={() => openForm(x)}>Edit</button><button className="danger" onClick={() => remove(x.id)}>Delete</button></div></td></tr>)}</tbody></table></div> : <EmptyState title="No examinations yet" message="Create your first examination to start managing the academic calendar."/>}
     </section>
-    {modal && <Modal title={editing ? "Edit examination" : "Create examination"} onClose={() => setModal(false)}><form className="module-form" onSubmit={save}><Field label="Examination name"><input required maxLength="150" value={form.name} onChange={e => setForm({...form,name:e.target.value})} placeholder="e.g. Midterm Assessment"/></Field><div className="module-form-grid"><Field label="Examination type"><select value={form.exam_type} onChange={e => setForm({...form,exam_type:e.target.value})}><option>Midterm</option><option>Final</option><option>Quiz</option><option>Practical</option><option>Supplementary</option></select></Field><Field label="Academic year"><input required value={form.academic_year} onChange={e => setForm({...form,academic_year:e.target.value})}/></Field><Field label="Start date"><input type="date" required value={form.start_date} onChange={e => setForm({...form,start_date:e.target.value})}/></Field><Field label="End date"><input type="date" required min={form.start_date || undefined} value={form.end_date} onChange={e => setForm({...form,end_date:e.target.value})}/></Field><Field label="Status"><select value={form.status} onChange={e => setForm({...form,status:e.target.value})}><option>Upcoming</option><option>Ongoing</option><option>Completed</option><option>Cancelled</option></select></Field></div><FormActions onCancel={() => setModal(false)} busy={busy} label={editing ? "Update examination" : "Create examination"}/></form></Modal>}
+    {modal && <Modal title={editing ? "Edit examination" : "Create examination"} onClose={() => setModal(false)}><form className="module-form" onSubmit={save}><Field label="Examination name"><input required maxLength="150" value={form.name} onChange={e => setForm({...form,name:e.target.value})} placeholder="e.g. Midterm Assessment"/></Field><div className="module-form-grid"><Field label="Examination type"><select value={form.exam_type} onChange={e => setForm({...form,exam_type:e.target.value})}><option>Midterm</option><option>Final</option><option>Quiz</option><option>Practical</option><option>Supplementary</option></select></Field><Field label="Academic year"><select required value={form.academic_year_id} onChange={e => setForm({...form,academic_year_id:e.target.value})}><option value="">Select academic year</option>{examYears.map(y => <option key={y.id} value={y.id}>{y.year_name}</option>)}</select></Field><Field label="Semester"><select required value={form.semester_id} onChange={e => setForm({...form,semester_id:e.target.value})}><option value="">Select semester</option>{examSemesters.filter(s => s.status === "Active" || String(s.id) === String(form.semester_id)).map(s => <option key={s.id} value={s.id}>{s.department_code ? `${s.department_code} - ` : ""}{s.semester_name}</option>)}</select></Field><Field label="Start date"><input type="date" required value={form.start_date} onChange={e => setForm({...form,start_date:e.target.value})}/></Field><Field label="End date"><input type="date" required min={form.start_date || undefined} value={form.end_date} onChange={e => setForm({...form,end_date:e.target.value})}/></Field><Field label="Status"><select value={form.status} onChange={e => setForm({...form,status:e.target.value})}><option>Upcoming</option><option>Ongoing</option><option>Completed</option><option>Cancelled</option></select></Field></div><FormActions onCancel={() => setModal(false)} busy={busy} label={editing ? "Update examination" : "Create examination"}/></form></Modal>}
     {courseModal && <Modal title={`Courses · ${courseModal.name}`} onClose={() => setCourseModal(null)}>
       <div className="module-form">
         {courseError && <div className="module-error">{courseError}</div>}
         {courseLoading ? <div className="module-loading">Loading courses…</div> : <>
           <form className="module-form" onSubmit={addExamCourse}>
-            <Field label="Select course"><select required value={courseForm.course_id} onChange={e => setCourseForm({...courseForm,course_id:e.target.value})}><option value="">Choose a course</option>{availableCourses.filter(c => !examCourses.some(ec => Number(ec.course_id) === Number(c.id))).map(c => <option key={c.id} value={c.id}>{c.course_code} — {c.course_name}</option>)}</select></Field>
+            <Field label="Select course"><select required value={courseForm.course_id} onChange={e => setCourseForm({...courseForm,course_id:e.target.value})}><option value="">Choose a course</option>{availableCourses.filter(c => !examCourses.some(ec => Number(ec.course_id) === Number(c.id)) && (!courseModal.semester_id || Number(c.semester_id) === Number(courseModal.semester_id))).map(c => <option key={c.id} value={c.id}>{c.course_code} — {c.course_name}</option>)}</select></Field>
             <div className="module-form-grid">
               <Field label="Maximum marks"><input type="number" min="0.01" max="99999.99" step="0.01" required value={courseForm.max_marks} onChange={e => setCourseForm({...courseForm,max_marks:e.target.value})}/></Field>
               <Field label="Pass marks"><input type="number" min="0" max={courseForm.max_marks || undefined} step="0.01" required value={courseForm.pass_marks} onChange={e => setCourseForm({...courseForm,pass_marks:e.target.value})}/></Field>
@@ -145,7 +156,7 @@ export function ExaminationsPage() {
             <FormActions onCancel={() => setCourseModal(null)} busy={courseBusy} label="Assign course"/>
           </form>
           <div className="module-toolbar"><div><h3>Assigned courses</h3><p>{examCourses.length} course(s) linked to this examination</p></div></div>
-          {examCourses.length ? <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Course</th><th>Maximum</th><th>Pass</th><th/></tr></thead><tbody>{examCourses.map(item => <tr key={item.id}><td><strong>{item.course_code}</strong><small>{item.course_name}</small></td><td>{Number(item.max_marks).toFixed(2)}</td><td>{Number(item.pass_marks).toFixed(2)}</td><td><button className="module-text-button danger" type="button" onClick={() => removeExamCourse(item.id)}>Remove</button></td></tr>)}</tbody></table></div> : <EmptyState title="No courses assigned" message="Choose a course above to include it in this examination."/>}
+          {examCourses.length ? <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Course</th><th>Maximum</th><th>Pass</th><th/></tr></thead><tbody>{examCourses.map(item => <tr key={item.id}><td><strong>{item.course_code}</strong><small>{item.course_name}</small></td><td>{Number(item.max_marks).toFixed(2)}</td><td>{Number(item.pass_marks).toFixed(2)}</td><td><button className="module-text-button danger" type="button" onClick={() => removeExamCourse(item.course_id)}>Remove</button></td></tr>)}</tbody></table></div> : <EmptyState title="No courses assigned" message="Choose a course above to include it in this examination."/>}
         </>}
       </div>
     </Modal>}

@@ -5,6 +5,7 @@ const { writeAuditLog } = require("../utils/auditLogger");
 // assignment for that course.
 const OWNED_EXAM_COURSE_SQL = `
   SELECT ec.id AS exam_course_id, ec.course_id, ec.max_marks, ec.examination_id,
+         e.academic_year_id, e.semester_id,
          e.status AS exam_status, COALESCE(p.is_published, 0) AS is_published
   FROM exam_courses ec
   INNER JOIN examinations e ON e.id = ec.examination_id
@@ -15,6 +16,8 @@ const OWNED_EXAM_COURSE_SQL = `
       WHERE tc.teacher_id = ?
         AND tc.course_id = ec.course_id
         AND LOWER(tc.status) = 'active'
+        AND (tc.academic_year_id IS NULL OR e.academic_year_id IS NULL OR tc.academic_year_id = e.academic_year_id)
+        AND (tc.semester_id IS NULL OR e.semester_id IS NULL OR tc.semester_id = e.semester_id)
     )
   LIMIT 1
 `;
@@ -42,6 +45,8 @@ function getMyExamCourses(req, res) {
          WHERE tc.teacher_id = ?
            AND tc.course_id = ec.course_id
            AND LOWER(tc.status) = 'active'
+           AND (tc.academic_year_id IS NULL OR e.academic_year_id IS NULL OR tc.academic_year_id = e.academic_year_id)
+           AND (tc.semester_id IS NULL OR e.semester_id IS NULL OR tc.semester_id = e.semester_id)
        )
      ORDER BY e.start_date DESC, c.course_code ASC`,
     [req.teacher.id],
@@ -101,8 +106,18 @@ function getMyExamCourseStudents(req, res) {
          ON er.exam_course_id = ? AND er.student_id = s.student_id
        WHERE cs.course_id = ?
          AND LOWER(cs.selection_status) = 'selected'
+       AND (? IS NULL OR cs.academic_year_id = ?)
+       AND (? IS NULL OR cs.semester_id = ?)
+       AND EXISTS (
+         SELECT 1 FROM teacher_courses tc2
+         WHERE tc2.teacher_id = ? AND tc2.course_id = cs.course_id AND LOWER(tc2.status) = 'active'
+           AND (tc2.academic_year_id IS NULL OR tc2.academic_year_id = cs.academic_year_id)
+           AND (tc2.semester_id IS NULL OR tc2.semester_id = cs.semester_id)
+           AND (tc2.section_id IS NULL OR tc2.section_id = en.section_id)
+       )
        ORDER BY s.name ASC`,
-      [examCourseId, owned[0].course_id],
+      [examCourseId, owned[0].course_id, owned[0].academic_year_id ?? null, owned[0].academic_year_id ?? null,
+        owned[0].semester_id ?? null, owned[0].semester_id ?? null, req.teacher.id],
       (err, rows) => {
         if (err) {
           console.error("Teacher exam students error:", err);
@@ -167,8 +182,18 @@ function saveMyExamMark(req, res) {
        WHERE cs.student_id = ?
          AND cs.course_id = ?
          AND LOWER(cs.selection_status) = 'selected'
+       AND (? IS NULL OR cs.academic_year_id = ?)
+       AND (? IS NULL OR cs.semester_id = ?)
+       AND EXISTS (
+         SELECT 1 FROM teacher_courses tc2
+         WHERE tc2.teacher_id = ? AND tc2.course_id = cs.course_id AND LOWER(tc2.status) = 'active'
+           AND (tc2.academic_year_id IS NULL OR tc2.academic_year_id = cs.academic_year_id)
+           AND (tc2.semester_id IS NULL OR tc2.semester_id = cs.semester_id)
+           AND (tc2.section_id IS NULL OR tc2.section_id = en.section_id)
+       )
        LIMIT 1`,
-      [studentId, examCourse.course_id],
+      [studentId, examCourse.course_id, examCourse.academic_year_id ?? null, examCourse.academic_year_id ?? null,
+        examCourse.semester_id ?? null, examCourse.semester_id ?? null, req.teacher.id],
       (eligErr, eligible) => {
         if (eligErr) {
           console.error("Teacher mark eligibility error:", eligErr);
