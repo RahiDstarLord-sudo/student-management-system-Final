@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "./StudentPortal.css";
 import { API_ORIGIN } from "./services/apiConfig";
 import { printReceipt } from "./feeReceipt";
+import { getAttendanceSummary, getCurrentSemester, getFeeSummary, getSelectedCourseIds, getUpcomingClasses, getUpcomingExams } from "./studentDashboardData.mjs";
 import { AnnouncementList, NotificationList } from "./NotificationCenter";
 
 // Talks to the backend with the login token and returns the JSON answer
@@ -214,6 +215,8 @@ function StudentPortal({ user, onLogout }) {
           setCourses(
             Array.isArray(data)
               ? data.map((course) => ({
+                  id: course.id,
+                  semesterId: course.semester_id,
                   code: course.course_code,
                   name: course.course_name,
                   teacher: course.teacher,
@@ -292,7 +295,7 @@ function StudentPortal({ user, onLogout }) {
       </nav>
 
       <main className="sp-content">
-        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} timetable={timetable} />}
+        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} timetable={timetable} timetableLoading={timetableLoading} timetableError={timetableError} />}
         {tab === "Profile" && <ProfileTab student={student} courses={courses} />}
         {tab === "Course Selection" && <CourseSelectionTab />}
         {tab === "Attendance" && <AttendanceTab />}
@@ -575,120 +578,125 @@ function CourseSelectionTab() {
 
 /* ---------- Tabs ---------- */
 
-function DashboardTab({ student, goTo, courses, timetable }) {
+/* BLOCK-AK-STUDENT-DASHBOARD */
+function DashboardTab({ student, goTo, courses, timetable, timetableLoading, timetableError }) {
   const dashboardTimetable = Array.isArray(timetable) ? timetable : [];
-  const [attendancePct, setAttendancePct] = useState("â€”");
-  const [resultRows, setResultRows] = useState([]);
+  const [dashboard, setDashboard] = useState({ selection: null, exams: [], fees: [], notifications: null, attendance: [], results: [] });
+  const [dashboardErrors, setDashboardErrors] = useState({});
+  const [dashboardLoading, setDashboardLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const now = new Date();
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-    api(`/api/my/attendance?month=${month}`)
-      .then((records) => {
-        const rows = Array.isArray(records) ? records : [];
-        if (!rows.length) {
-          setAttendancePct("â€”");
-          return;
-        }
-        const attended = rows.filter((row) => row.status === "Present" || row.status === "Late").length;
-        setAttendancePct(((attended / rows.length) * 100).toFixed(1));
-      })
-      .catch(() => setAttendancePct("â€”"));
-
-    api("/api/my/results")
-      .then((data) => setResultRows(Array.isArray(data) ? data : []))
-      .catch((err) => console.error("Failed to load dashboard results:", err));
+    const month = String(now.getFullYear()) + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    Promise.allSettled([
+      api("/api/student/course-selection"),
+      api("/api/student/examinations"),
+      api("/api/my/fees"),
+      api("/api/my/notifications"),
+      api("/api/my/attendance?month=" + month),
+      api("/api/my/results"),
+    ]).then((results) => {
+      if (!active) return;
+      const [selection, exams, fees, notifications, attendance, resultRows] = results;
+      setDashboard({
+        selection: selection.status === "fulfilled" ? selection.value : null,
+        exams: exams.status === "fulfilled" && Array.isArray(exams.value) ? exams.value : [],
+        fees: fees.status === "fulfilled" && Array.isArray(fees.value) ? fees.value : [],
+        notifications: notifications.status === "fulfilled" ? notifications.value : null,
+        attendance: attendance.status === "fulfilled" && Array.isArray(attendance.value) ? attendance.value : [],
+        results: resultRows.status === "fulfilled" && Array.isArray(resultRows.value) ? resultRows.value : [],
+      });
+      setDashboardErrors({
+        selection: selection.status === "rejected",
+        exams: exams.status === "rejected",
+        fees: fees.status === "rejected",
+        notifications: notifications.status === "rejected",
+        attendance: attendance.status === "rejected",
+        results: resultRows.status === "rejected",
+      });
+    }).finally(() => {
+      if (active) setDashboardLoading(false);
+    });
+    return () => { active = false; };
   }, []);
 
-  const cgpa = resultRows.length ? calcGpa(resultRows).toFixed(2) : "â€”";
+  const semesters = dashboard.selection?.semesters || [];
+  const selectedCourseIds = getSelectedCourseIds(semesters);
+  const selectedCourseIdSet = new Set(selectedCourseIds);
+  const enrolledCourses = courses.filter((course) => selectedCourseIdSet.has(Number(course.id)));
+  const currentSemester = getCurrentSemester(semesters, dashboardTimetable);
+  const sectionNames = [...new Set(dashboardTimetable.map((entry) => entry.section_code || entry.section_name).filter(Boolean))];
+  const currentSection = sectionNames.length === 1 ? sectionNames[0] : sectionNames.length > 1 ? "Multiple sections" : "Not available";
+  const upcomingClasses = getUpcomingClasses(dashboardTimetable, new Date(), 5);
+  const attendance = getAttendanceSummary(dashboard.attendance);
+  const upcomingExams = getUpcomingExams(dashboard.exams, new Date(), 5);
+  const allUpcomingExams = getUpcomingExams(dashboard.exams, new Date(), Number.MAX_SAFE_INTEGER);
+  const feeSummary = getFeeSummary(dashboard.fees);
+  const notifications = dashboard.notifications;
+  const resultRows = dashboard.results;
+  const cgpa = resultRows.length ? calcGpa(resultRows).toFixed(2) : "--";
   const latestSemester = [...new Set(resultRows.map((row) => row.semester))]
     .sort((a, b) => Number(String(b).match(/\d+/)?.[0] || 0) - Number(String(a).match(/\d+/)?.[0] || 0))[0];
-  const latestRows = resultRows.filter((row) => row.semester === latestSemester);
-
-  const todayName = new Date().toLocaleDateString("en-US", { weekday: "long" });
-  const todayClasses = (Array.isArray(dashboardTimetable) ? dashboardTimetable : [])
-    .filter((entry) => String(entry.day_of_week).toLowerCase() === todayName.toLowerCase())
-    .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)));
+  const latestRows = resultRows.filter((row) => row.semester === latestSemester).slice(0, 4);
+  const semesterLabel = currentSemester
+    ? currentSemester.semester_name || (currentSemester.semester_number ? "Semester " + currentSemester.semester_number : "Current semester")
+    : "Not available";
+  const yearLabel = dashboard.selection?.academicYear?.year_name || "";
 
   return (
     <>
       <h2 className="sp-title">Welcome back, {student.name?.split(" ")[0]}</h2>
-      <p className="sp-sub">Here is a summary of your academic progress.</p>
+      <p className="sp-sub">Your current academic activity, upcoming classes and account summary.</p>
 
       <div className="sp-stats">
-        <div className="sp-stat">
-          <span>Attendance</span>
-          <strong>{attendancePct === "â€”" ? "â€”" : `${attendancePct}%`}</strong>
-        </div>
-        <div className="sp-stat">
-          <span>CGPA</span>
-          <strong>{cgpa}</strong>
-        </div>
-        <div className="sp-stat">
-          <span>Enrolled courses</span>
-          <strong>{courses.length}</strong>
-        </div>
-        <div className="sp-stat">
-          <span>Status</span>
-          <strong>{student.status}</strong>
-        </div>
+        <div className="sp-stat"><span>Current semester</span><strong>{dashboardLoading ? "..." : semesterLabel}</strong><small>{yearLabel}</small></div>
+        <div className="sp-stat"><span>Enrolled courses</span><strong>{dashboardLoading ? "..." : dashboardErrors.selection ? "--" : selectedCourseIds.length}</strong></div>
+        <div className="sp-stat"><span>Attendance this month</span><strong>{dashboardLoading ? "..." : dashboardErrors.attendance || attendance.percent === null ? "--" : attendance.percent + "%"}</strong><small>{attendance.recorded ? attendance.attended + " of " + attendance.recorded + " classes attended" : "No attendance recorded"}</small></div>
+        <div className="sp-stat"><span>CGPA</span><strong>{dashboardLoading ? "..." : dashboardErrors.results ? "--" : cgpa}</strong></div>
+        <div className="sp-stat"><span>Outstanding fees</span><strong>{dashboardLoading ? "..." : dashboardErrors.fees ? "--" : taka(feeSummary.due)}</strong></div>
+        <div className="sp-stat"><span>Upcoming exams</span><strong>{dashboardLoading ? "..." : dashboardErrors.exams ? "--" : allUpcomingExams.length}</strong></div>
+        <div className="sp-stat"><span>Unread notifications</span><strong>{dashboardLoading ? "..." : notifications ? Number(notifications.unread || 0) : "--"}</strong></div>
       </div>
 
       <div className="sp-grid-2">
         <section className="sp-card">
-          <div className="sp-card-head">
-            <h3>Today's classes</h3>
-            <button className="sp-link" onClick={() => goTo("Timetable")}>
-              Full routine â†’
-            </button>
-          </div>
-
-          {todayClasses.length === 0 ? (
-            <p className="sp-muted">No classes scheduled for today.</p>
-          ) : (
-            <div className="sp-day-classes">
-              {todayClasses.map((entry) => (
-                <article className="sp-class-card" key={entry.id}>
-                  <div className="sp-class-time">
-                    <span>{entry.start_time}</span>
-                    <span>{entry.end_time}</span>
-                  </div>
-                  <div className="sp-class-details">
-                    <strong>{entry.course_code || "Course"}</strong>
-                    <p>{entry.course_name || "Course name unavailable"}</p>
-                    <div className="sp-class-meta">
-                      <span>Teacher: {entry.teacher_name || "Not assigned"}</span>
-                      <span>Room: {entry.room || "Not assigned"}</span>
-                      {(entry.section_code || entry.section_name) && (
-                        <span>Section: {[entry.section_code, entry.section_name].filter(Boolean).join(" · ")}</span>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+          <div className="sp-card-head"><h3>Academic overview</h3><button className="sp-link" onClick={() => goTo("Profile")}>View profile</button></div>
+          <ul className="sp-list">
+            <li><div><strong>Academic year</strong><span>{yearLabel || "Not available"}</span></div></li>
+            <li><div><strong>Current semester</strong><span>{semesterLabel}</span></div></li>
+            <li><div><strong>Allocated section</strong><span>{currentSection}</span></div></li>
+            <li><div><strong>Student status</strong><span>{student.status || "Not available"}</span></div></li>
+          </ul>
+          <div className="sp-card-head"><h3>Enrolled courses</h3><button className="sp-link" onClick={() => goTo("Course Selection")}>Course details</button></div>
+          {dashboardErrors.selection ? <p className="sp-muted">Could not load your approved course selections.</p> : enrolledCourses.length ? (
+            <ul className="sp-list">{enrolledCourses.slice(0, 5).map((course) => <li key={course.id}><div><strong>{course.code}</strong><span>{course.name}</span></div><small>{course.credit ? course.credit + " credits" : ""}</small></li>)}</ul>
+          ) : <p className="sp-muted">{dashboardLoading ? "Loading enrolled courses..." : selectedCourseIds.length ? "Selected course details are currently unavailable." : "No approved course selections were found for the active academic year."}</p>}
         </section>
 
         <section className="sp-card">
-          <div className="sp-card-head">
-            <h3>Latest result</h3>
-            <button className="sp-link" onClick={() => goTo("Results")}>
-              View all â†’
-            </button>
-          </div>
+          <div className="sp-card-head"><h3>Upcoming classes</h3><button className="sp-link" onClick={() => goTo("Timetable")}>Full routine</button></div>
+          {upcomingClasses.length ? <ul className="sp-list">{upcomingClasses.map((entry) => <li key={entry.id}><div><strong>{entry.course_code || "Course"} - {entry.course_name || "Course name unavailable"}</strong><span>{entry.upcomingAt.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" })} at {entry.start_time}{entry.end_time ? " - " + entry.end_time : ""}</span></div><small>{entry.room || "Room not assigned"}</small></li>)}</ul> : <p className="sp-muted">{timetableError ? "Could not load your timetable." : timetableLoading ? "Loading your published timetable..." : timetable.length === 0 ? "No published timetable classes are available." : "No upcoming classes were found."}</p>}
+        </section>
 
-          <ul className="sp-list">
-            {latestRows.length ? latestRows.map((r) => (
-              <li key={`${r.course_code}-${r.semester}`}>
-                <div>
-                  <strong>{r.course_name}</strong>
-                  <span>{r.course_code}</span>
-                </div>
-                <small>{r.marks}{r.max_marks ? ` / ${r.max_marks}` : ""} · {r.grade}</small>
-              </li>
-            )) : <li><div><strong>No results available</strong><span>Your results will appear here once published.</span></div></li>}
-          </ul>
+        <section className="sp-card">
+          <div className="sp-card-head"><h3>Upcoming examinations</h3><button className="sp-link" onClick={() => goTo("Exams")}>View all</button></div>
+          {dashboardErrors.exams ? <p className="sp-muted">Could not load your examination schedule.</p> : upcomingExams.length ? <ul className="sp-list">{upcomingExams.map((exam) => <li key={String(exam.examId) + "-" + exam.code + "-" + exam.date}><div><strong>{exam.examName} - {exam.code}</strong><span>{exam.courseName || courseName(exam.code, courses)}</span></div><small>{fmtDate(exam.date)}{exam.time ? " - " + exam.time : ""}</small></li>)}</ul> : <p className="sp-muted">{dashboardLoading ? "Loading examination schedule..." : "No upcoming examinations have been scheduled for your enrolled courses."}</p>}
+        </section>
+
+        <section className="sp-card">
+          <div className="sp-card-head"><h3>Latest results</h3><button className="sp-link" onClick={() => goTo("Results")}>View results</button></div>
+          {dashboardErrors.results ? <p className="sp-muted">Could not load your published results.</p> : latestRows.length ? <ul className="sp-list">{latestRows.map((row) => <li key={row.course_code + "-" + row.semester}><div><strong>{row.course_name}</strong><span>{row.course_code} - {row.semester}</span></div><small>{row.marks}{row.max_marks ? " / " + row.max_marks : ""} - {row.grade}</small></li>)}</ul> : <p className="sp-muted">{dashboardLoading ? "Loading results..." : "No results are available yet."}</p>}
+        </section>
+
+        <section className="sp-card">
+          <div className="sp-card-head"><h3>Fee status</h3><button className="sp-link" onClick={() => goTo("Fees")}>Fee statement</button></div>
+          {dashboardErrors.fees ? <p className="sp-muted">Could not load your fee balance.</p> : <ul className="sp-list"><li><div><strong>Total invoiced</strong></div><small>{taka(feeSummary.amount)}</small></li><li><div><strong>Paid</strong></div><small>{taka(feeSummary.paid)}</small></li><li><div><strong>Outstanding</strong></div><small>{taka(feeSummary.due)}</small></li></ul>}
+        </section>
+
+        <section className="sp-card">
+          <div className="sp-card-head"><h3>Recent notifications</h3><button className="sp-link" onClick={() => goTo("Notices")}>View all</button></div>
+          {dashboardErrors.notifications ? <p className="sp-muted">Could not load your notifications.</p> : notifications?.items?.length ? <ul className="sp-list">{notifications.items.slice(0, 4).map((item) => <li key={item.id}><div><strong>{item.title}</strong><span>{item.message}</span></div><small>{item.isRead ? "Read" : "Unread"}</small></li>)}</ul> : <p className="sp-muted">{dashboardLoading ? "Loading notifications..." : "You have no notifications."}</p>}
         </section>
       </div>
     </>

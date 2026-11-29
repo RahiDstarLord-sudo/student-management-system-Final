@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
 Last updated: 2026-11-29
-Status: ACTIVE DEVELOPMENT — main at e141777 (synced with origin/main at handoff); Block AJ in progress
+Status: ACTIVE DEVELOPMENT — main at b1918c8 (Block AJ pushed to origin/main)
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -25,7 +25,7 @@ Source of truth: Current source code + observed test output + verified database 
 | Migrations | backend/database/migrations |
 | Development OS | Windows / PowerShell |
 | Git branch | main |
-| Last confirmed HEAD | e141777 (main, synced with origin/main at handoff) |
+| Last confirmed HEAD | b1918c8 (main, pushed to origin/main) |
 | Remote | origin/main (github.com/RahiDstarLord-sudo/student-management-system-Final) |
 
 Architecture: React SPA -> Express REST API -> MySQL/MariaDB.
@@ -85,7 +85,8 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | FEE-01 | Fee/invoice management | Implemented (categories, two-decimal amounts, no future payments, receipts, report) | Fees & Payments, Fee Reports | Migration 008 | Sandbox HTTP | feeRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification | Unit + sandbox HTTP (21 checks) | VERIFIED IN SANDBOX |
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
-| DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); live DB/build verification pending | IMPLEMENTED — NOT TESTED |
+| DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
+| DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
@@ -789,7 +790,7 @@ Tests: new backend/tests/dashboard.test.js (computed figures and the admin-only 
 
 Sandbox HTTP on three data sets (Phase 9 approval flow, Phase 10 fees, Phase 7 attendance): every figure matched the data the script created (for example invoiced 24100, collected 9500 after a 500 refund, waived 2000, outstanding 12600; one published examination, pass rate 100%, average 75%; 30-day attendance 50% of 2 records); a student 403, no token 401.
 
-Next in Phase 12: student dashboard.
+Phase 12 dashboards complete. Next: Phase 13 - global UI/UX consistency.
 
 <!-- TRACKER-UPDATE-2026-11-29-AJ -->
 ## Work Log — 2026-11-29 (Phase 12: teacher dashboard)
@@ -806,3 +807,19 @@ Sandbox HTTP: 31/31 Express HTTP checks passed with database queries stubbed, co
 
 Next: Phase 12, block AK — student dashboard.
 
+
+
+<!-- TRACKER-UPDATE-2026-11-29-AK -->
+## Work Log — 2026-11-29 (Phase 12: student dashboard)
+
+Before: the student dashboard showed a month attendance percentage, CGPA, a course count based on the general course catalogue, today's classes and the latest result. It did not show the active selected semester, section allocation, approved course selections, upcoming weekly classes, upcoming exam schedule, fee balance or personal notification summary.
+
+Implementation: kept the existing student-owned APIs and did not add a new route or migration. The dashboard now loads course-selection data, the student's published examination schedule, own fee invoices, own notifications, own monthly attendance records and own results. Course counts are derived from selected course IDs; semester selection is matched to the published timetable where available; section is read from the student's timetable; attendance uses recorded Present/Late rows; fee totals use the server-calculated invoice balances and exclude cancelled invoices; CGPA continues to use server-provided points. Upcoming classes are calculated from the student's published/effective timetable and upcoming examinations from the existing student examination endpoint.
+
+UI: added academic year/semester/section, enrolled course list, next classes, upcoming examinations, latest results, active-invoice total/paid/outstanding fees and recent personal notifications. API failures are shown as unavailable rather than as zero or fabricated data. Existing portal tabs and workflows remain intact.
+
+Tests: studentDashboard.test.js covers selected-course de-duplication, semester selection, next-class ordering, attendance calculation, upcoming exam filtering and server-calculated fee totals. Backend suite: 221 tests, 221 passed, 0 failed, 0 skipped. JSX and helper-module syntax parsing passed. Existing route guards continue to enforce student ownership on the reused APIs.
+
+Build: the sandbox cannot run Vite because the uploaded dependency tree contains Windows-only Rollup binaries; the PowerShell block runs npm run build on the user's Windows machine before commit. Database: no schema change and no migration. No live database data was modified.
+
+Next: Phase 13 - global UI/UX consistency, including StudentPortal mojibake fixes and React lazy code-splitting for the oversized bundle.
