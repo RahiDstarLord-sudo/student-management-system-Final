@@ -7,7 +7,8 @@
     "test": "node --test tests/*.test.js",
     "db:migrate:status": "node scripts/migrate.js status",
     "db:migrate:baseline": "node scripts/migrate.js baseline-existing",
-    "db:migrate": "node scripts/migrate.js migrate"
+    "db:migrate": "node scripts/migrate.js migrate",
+    "db:check:academic": "node scripts/academicIntegrityCheck.js"
   },
   "keywords": [],
   "author": "",

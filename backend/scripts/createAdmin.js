@@ -1,13 +1,13 @@
 // Creates the first admin account on a new installation.
 // Usage (from backend): node scripts/createAdmin.js admin@college.edu
-// Refuses if any admin or superadmin account already exists. The password is
+// Refuses if an admin account already exists. The password is
 // typed at a hidden prompt and stored only as a bcrypt hash.
 const path = require("path");
 const readline = require("readline");
 require("dotenv").config({ path: path.resolve(__dirname, "..", ".env"), quiet: true });
 
 const EXPECTED_DATABASE = "greenfield_college";
-const ADMIN_ROLES = ["superadmin", "admin"];
+const ADMIN_ROLES = ["admin"]; // the system has exactly three roles: admin, teacher, student
 
 function loadBcrypt() {
   for (const name of ["bcrypt", "bcryptjs"]) {
@@ -88,7 +88,7 @@ async function main() {
        FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id
        WHERE r.role_key IN (?) GROUP BY r.role_key`, [ADMIN_ROLES]);
     const role = pickAdminRole(roleRows);
-    if (!role) throw new Error("No admin or superadmin role in the roles table. Run fresh-install first.");
+    if (!role) throw new Error("No admin role in the roles table. Run fresh-install first.");
 
     const prompter = createPrompter();
     let password, again;

@@ -626,7 +626,7 @@ if (user.role !== "admin") {
 
             <div className="admin-details">
               <strong>{user.name || user.full_name || user.email || "Administrator"}</strong>
-              <span>"Administrator"</span>
+              <span>Administrator</span>
             </div>
 
             <span className="profile-dots">•••</span>
@@ -719,7 +719,7 @@ if (user.role !== "admin") {
               {profileOpen && (
                 <div className="dropdown profile-dropdown">
                   <strong>{user.name || user.full_name || user.email || "Administrator"}</strong>
-                  <p>"Administrator"</p>
+                  <p>Administrator</p>
 
                   <button
                     onClick={() => {

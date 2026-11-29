@@ -3,10 +3,10 @@ const assert = require("node:assert/strict");
 
 const { validateEmail, validatePassword, pickAdminRole } = require("../scripts/createAdmin");
 
-test("first-admin script picks the admin role with the most permissions", () => {
-  assert.equal(pickAdminRole([{ role_key: "admin", permission_count: 20 }, { role_key: "superadmin", permission_count: 23 }]), "superadmin");
-  assert.equal(pickAdminRole([{ role_key: "admin", permission_count: 23 }, { role_key: "superadmin", permission_count: 0 }]), "admin");
-  assert.equal(pickAdminRole([{ role_key: "admin", permission_count: 5 }, { role_key: "superadmin", permission_count: 5 }]), "superadmin");
+test("first-admin script only uses the admin role (exactly three roles)", () => {
+  assert.equal(pickAdminRole([{ role_key: "admin", permission_count: 23 }]), "admin");
+  assert.equal(pickAdminRole([{ role_key: "superadmin", permission_count: 30 }, { role_key: "admin", permission_count: 1 }]), "admin");
+  assert.equal(pickAdminRole([{ role_key: "superadmin", permission_count: 30 }]), null);
   assert.equal(pickAdminRole([{ role_key: "teacher", permission_count: 9 }]), null);
 });
 

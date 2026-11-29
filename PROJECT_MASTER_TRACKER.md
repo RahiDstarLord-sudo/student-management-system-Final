@@ -59,10 +59,10 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | AUTH-03 | JWT/session validation | Implemented | N/A | Existing session table | Middleware tested | PASS | VERIFIED COMPLETE (middleware scope only) |
 | AUTH-04 | Password change | Implemented | Implemented | Existing users | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | AUTH-05 | Role and permission enforcement | Implemented | Role-based UI exists | Roles/permissions migrations | Partial | Middleware tests PASS | IMPLEMENTED — NOT TESTED |
-| ACAD-01 | Academic structure CRUD | Implemented | Implemented | Migration 002/018 | Partial | Auth route test only | IMPLEMENTED — NOT TESTED |
-| ACAD-02 | Department management | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
-| ACAD-03 | Semester management | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
-| ACAD-04 | Academic year management | Implemented | Present in app | Existing schema | Partial | Not tested | IMPLEMENTED — NOT TESTED |
+| ACAD-01 | Academic structure CRUD | Verified in sandbox | Implemented | Migration 002/018 | Sandbox HTTP 39/39 (work log P) | departmentCreate, integrityCheck tests | TESTING (API verified in sandbox; UI and live data not yet) |
+| ACAD-02 | Department management | One create path (Academic Structure rules) | Present in app | Existing schema | Sandbox HTTP verified | departmentCreate.test.js | TESTING |
+| ACAD-03 | Semester management | Implemented | Present in app | Existing schema | Sandbox HTTP create verified | Not tested | IMPLEMENTED — NOT TESTED |
+| ACAD-04 | Academic year management | Implemented | Present in app | Existing schema | Sandbox HTTP create verified | Not tested | IMPLEMENTED — NOT TESTED |
 | ACAD-05 | Academic year / semester permissions | Implemented | N/A | Migration 019 | Not verified against live roles | Not tested | IMPLEMENTED — NOT TESTED |
 | STUD-01 | Student registration options | Implemented | Implemented | Existing academic data | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
 | STUD-02 | Registration verification | Implemented | Implemented | Activation codes | Partial | Invalid input covered | IMPLEMENTED — NOT TESTED |
@@ -169,15 +169,23 @@ Live migration status (npm run db:migrate:status, 2026-11-29): 20 files, 20 reco
 
 ## 5. Incomplete Work Register
 
-- Frontend production build not re-run on commit 84ee539.
-- Student timetable cannot be verified live: on 2026-11-29 published Version 1 and draft Version 4 both have 0 entries, and both active enrollments have no section.
-- One active student has no active enrollment (3 active students, 2 active enrollments), so that student cannot get a timetable.
-- Test-label data (A-TEST, CSE-LAB-TEST) still exists in the live database.
-- Capacity/lab validation verified only with fake DB connections; live integration unverified.
-- Module-level CRUD success/failure workflows and full Admin/Teacher/Student data isolation not verified end to end.
-- Academic calendar, workload validation, recurring scheduling, drag/drop, bulk scheduling, auto-generation, exports, teacher reschedule requests and notifications are not established.
-- Academic Structure routes use requireRole("admin") only (no requirePermission), unlike academic years/semesters. Decide whether this is intended.
-- Large frontend files (App.jsx about 3500 lines, StudentPortal.jsx about 2000 lines). No refactor planned without a specific reason.
+Refreshed 2026-11-29 against the master development plan (phases 1-15), at commit 98cc2ee plus the Phase 2 change.
+
+P0 - data integrity and roles
+- Live academic data not yet checked: run npm run db:check:academic (read-only) and review every FOUND line.
+- users.role ENUM still allows 'superadmin' although the plan has exactly three roles and migration 023 removed the role row. Planned: migration 028 narrows the ENUM once the check confirms no such user.
+- Test-label records (A-TEST, CSE-LAB-TEST reported earlier) may still exist in the live database; the check lists them. Remove only with explicit approval.
+
+P1 - end-to-end workflows with live data (plan section 7)
+- Phase 2 Academic Structure: API verified in the sandbox (see work log P); dependent dropdowns in the browser not verified.
+- Phases 3-12: modules exist (see section 3) but admission, enrollment, class (timetable to attendance), examination-to-result and fee-to-receipt workflows have not been exercised end to end with real data. No timetable entries and no section assignments exist in the live database.
+
+P2 - structure and hygiene
+- Two server entry points: backend/server.js runs startup DDL, backend/safe-api-server.js (used locally) does not; both load backend/app.js. fresh-install now builds the schema, so the startup DDL can be retired after review.
+- Backend root holds dev-only scripts that write or delete rows (capacity-*.js, create-capacity-test-data.js, publish-capacity-*.js, seed.js). Never run on the live database; moving them under backend/scripts/dev-only needs approval.
+- Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
+
+P3 - plan items not started: responsive layout check (Phase 13), exports and print views, recurring and bulk scheduling, academic calendar validation, teacher workload limits, timetable notifications.
 
 ## 6. Duplicate and Cleanup Register
 
@@ -190,7 +198,8 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–024, sequential, 24 SQL files. Next new migration must be 025.
+Current source inventory: 001–027, sequential, 27 SQL files, all applied on the live database (2026-11-29). Next new migration must be 028.
+Migration 025: drops the duplicate attendance unique key. 026 and 027: sixteen missing foreign keys after read-only orphan scans.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
 Migration 024: CREATE TABLE IF NOT EXISTS leave_requests, student_id nullable, teacher_id column and index (teacher leave requests). Additive, no rows changed.
@@ -279,35 +288,21 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Foundation fixes and workflow integration (2026-11-29): permission seed, real dashboard, fee cancel, student exams API, teacher exam marks. All committed locally (HEAD d8e927c), not pushed.
-
-COMPLETED THIS SESSION (code in commit 85c8675; this tracker is committed separately):
-- studentTimetableController.js: timetable limited to published versions of the student's own department.
-- studentSectionAllocationController.js: returns 400 when body or section_id is missing.
-- backend/tests/studentTimetableAllocation.test.js (5 tests).
-- backend/scripts/migrationChecksum.js (new), backend/scripts/migrate.js (uses it), backend/tests/migrationChecksum.test.js (9 tests).
-- This tracker updated.
-
-NEXT ACTION:
-Commit this tracker update, then push when the user runs the push command. Next module: teacher-side attendance, leave and message workflow checks, then Phase 2 Academic Structure permission decision, then final build and tracker.
-
-BLOCKERS:
-- Frontend production build not re-run on 84ee539 (npm run build).
-- No timetable entries or section assignments exist in the live database, so student timetable cannot be exercised end to end.
-
-REQUIRED APPROVALS:
-- Explicit approval before any migration execution (next migration number is 021).
-- Explicit approval before destructive database changes or real-record modification.
-- Explicit approval before Git commit/push.
+Phase 2 Academic Structure completion (master plan section 6).
 
 LAST VERIFIED RESULT:
-- User's machine 2026-11-29: npm test 85 tests, 85 pass, 0 fail; npm run build passes; git status clean at d8e927c.
-- User's machine 2026-11-29: npm run db:migrate:status after 023: 23 recorded, 0 pending.
-- User's machine 2026-11-29: npm run db:migrate:status, 20 recorded, 0 pending, all checksums OK, no SQL executed.
+- 98cc2ee on the user's machine: npm test 123/123, npm run build passes, migrations 27 recorded, 0 pending.
+- Phase 2 sandbox HTTP run on backend/app.js against a database built by fresh-install from the live baseline: 39/39 checks passed (work log P).
+
+NEXT ACTION:
+Review the live npm run db:check:academic output, then migration 028 (role ENUM) and any approved data fixes, then the Phase 2 UI check, then Phase 3 (student admission workflow).
+
+REQUIRED APPROVALS:
+- Each migration is explained before it runs; it runs only through npm run db:migrate after a read-only precheck.
+- Explicit approval before deleting or changing existing records.
 
 Only one implementation task may be active at a time.
 Update this file after every task using observed evidence.
-
 
 ## Live Database Verification — 2026-11-27 (historical, pre-019/020)
 
@@ -521,3 +516,18 @@ The validation review found that free-text fields have no length cap, so an over
 Checked in the sandbox with Express and mysql2 against MariaDB 10.11 in strict mode: a 70,000-character leave reason (nested callback query), a 300-character message subject (promise transaction), a too-long room code and a negative unsigned capacity (callback connection) all answer 400; normal requests answer 200; a SQL syntax error still answers 500; four parallel requests do not affect each other. backend/tests/dbInputErrors.test.js covers the same cases without a database and checks the server installs it.
 
 Not changed: forms still have no client-side length limits, and values longer than the JSON body limit are rejected by Express before reaching this code.
+
+<!-- TRACKER-UPDATE-2026-11-29-P -->
+## Work Log — 2026-11-29 (Phase 2: Academic Structure verified, one department create path)
+
+Sandbox integration run: backend/app.js against MariaDB 10.11 built by fresh-install from the live baseline (real roles and 23 permissions) plus 025-027, admin created with createAdmin.js. 39/39 HTTP checks passed: faculty, department, academic year, semester, program, batch, section and room creation; duplicate code 409; missing or unknown faculty 400; section with a semester of another department 400 (create and update); zero duration and negative capacity 400; invalid room type 400; deactivating a faculty or program that still has active children 409 (PATCH and PUT); bottom-up deactivation and reactivation; repeated deactivation is idempotent; lists for all six resources; no token 401; over-long name 400; audit entries written for every write.
+
+Defect fixed: POST /api/departments (older path, not used by the frontend) created departments without a faculty, breaking Faculty -> Department. It now uses the Academic Structure create (active faculty required, same duplicate and audit handling) behind the same departments.manage permission, and the duplicate createDepartment implementation is removed. Verified over HTTP: no faculty 400, unknown faculty 400, active faculty 201, duplicate 409. backend/tests/departmentCreate.test.js.
+
+Defect fixed: the admin header and profile menu showed the role as "Administrator" with literal quote marks (src/App.jsx).
+
+Plan alignment: backend/scripts/createAdmin.js now only uses the admin role (exactly three roles).
+
+Decision: Academic Structure routes keep requireRole("admin"). There is no academic structure permission key, the plan has one administrative role, and that role holds every permission, so a permission check would not change who can act.
+
+New: backend/scripts/academicIntegrityCheck.js (npm run db:check:academic), a read-only check of the live hierarchy (departments without an active faculty, semesters/programs/batches/sections under inactive parents, sections or enrollments or teacher assignments pointing at another department's or semester's records, courses whose semester is in another department, active students without a department, users with a role outside the three, records whose code contains TEST). It runs in a READ ONLY transaction; backend/tests/integrityCheck.test.js enforces that.
