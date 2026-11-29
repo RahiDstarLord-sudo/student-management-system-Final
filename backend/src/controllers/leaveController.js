@@ -5,7 +5,7 @@ const { writeAuditLog } = require("../utils/auditLogger");
 
 const LEAVE_TYPES = ["Sick leave", "Casual leave", "Family event", "Other"];
 
-const LEAVE_SELECT = `SELECT id, student_id, leave_type, reason, status,
+const LEAVE_SELECT = `SELECT id, student_id, teacher_id, leave_type, reason, status,
   DATE_FORMAT(from_date, '%Y-%m-%d') AS from_date,
   DATE_FORMAT(to_date, '%Y-%m-%d') AS to_date
   FROM leave_requests`;
@@ -15,6 +15,8 @@ function toLeave(row, studentName) {
     id: row.id,
     studentId: row.student_id,
     studentName: studentName || null,
+    teacherId: row.teacher_id || null,
+    requesterType: row.teacher_id ? "teacher" : "student",
     type: row.leave_type,
     from: row.from_date,
     to: row.to_date,
@@ -181,7 +183,24 @@ function getAllLeaves(req, res) {
           names[student.student_id] = student.name;
         });
 
-        res.json(rows.map((row) => toLeave(row, names[row.student_id])));
+        db.query("SELECT id, name FROM teachers", (teacherErr, teachers) => {
+          if (teacherErr) {
+            console.error(teacherErr);
+            return res.status(500).json({ error: "Database error" });
+          }
+
+          const teacherNames = {};
+
+          teachers.forEach((teacher) => {
+            teacherNames[teacher.id] = teacher.name;
+          });
+
+          res.json(
+            rows.map((row) =>
+              toLeave(row, row.teacher_id ? teacherNames[row.teacher_id] : names[row.student_id])
+            )
+          );
+        });
       });
     }
   );

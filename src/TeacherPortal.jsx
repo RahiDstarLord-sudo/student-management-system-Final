@@ -3,6 +3,7 @@ import "./TeacherPortal.css";
 import { API_BASE } from "./services/apiConfig";
 import TeacherMarksPanel from "./TeacherMarksPanel";
 import TeacherMessagesPanel from "./TeacherMessagesPanel";
+import TeacherLeavePanel from "./TeacherLeavePanel";
 
 function localDateValue() {
   const now = new Date();
@@ -429,6 +430,7 @@ export default function TeacherPortal({ user, onLogout }) {
         <a href="#teacher-timetable">Timetable</a>
         <a href="#teacher-marks">Exam marks</a>
         <a href="#teacher-messages">Messages</a>
+        <a href="#teacher-leave">Leave</a>
         <a href="#teacher-profile">My profile</a>
       </nav>
 
@@ -989,6 +991,7 @@ export default function TeacherPortal({ user, onLogout }) {
         </footer>
         <TeacherMarksPanel />
         <TeacherMessagesPanel />
+        <TeacherLeavePanel />
       </main>
     </div>
   );

@@ -1968,11 +1968,11 @@ function LeaveRequestsPage() {
                     <tr key={leave.id}>
                       <td>
                         <strong>
-                          {leave.studentName || "Unknown student"}
+                          {leave.studentName || (leave.requesterType === "teacher" ? "Unknown teacher" : "Unknown student")}
                         </strong>
 
                         <div className="record-id">
-                          {leave.studentId}
+                          {leave.requesterType === "teacher" ? "Teacher" : leave.studentId}
                         </div>
                       </td>
 
