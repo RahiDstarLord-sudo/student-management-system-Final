@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
-Last updated: 2026-11-29
-Status: ACTIVE DEVELOPMENT — main at 5478282 (Block AL pushed to origin/main)
+Last updated: 2026-11-30
+Status: ACTIVE DEVELOPMENT — main at d43110c (Phase 13 Block AN pushed to origin/main); unreviewed redesign kept on local branch wip/premium-redesign (b1b6863), not merged
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -175,6 +175,8 @@ Live migration status (npm run db:migrate:status, 2026-11-29): 20 files, 20 reco
 
 ## 5. Incomplete Work Register
 
+Status note 2026-11-30 (Block AO): the list below was written at 98cc2ee and is partly outdated. Migration 028 (users.role limited to admin, student, teacher) is done (work log Q). The live academic data fix (backend/scripts/academicDataFix.js: 16 departments without an active faculty, 2 courses in another department's semester, 5 TEST-label records) is recorded as prepared, not applied; its current live state must be re-checked read-only (npm run db:check:academic) and any fix approved before P2/P3 work, per section 9.
+
 Refreshed 2026-11-29 against the master development plan (phases 1-15), at commit 98cc2ee plus the Phase 2 change.
 
 P0 - data integrity and roles
@@ -294,14 +296,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 2 Academic Structure completion (master plan section 6).
+Phase 13, Block AO: tracker re-anchor and read-only live-state check (no code change, no migration).
 
 LAST VERIFIED RESULT:
-- 98cc2ee on the user's machine: npm test 123/123, npm run build passes, migrations 27 recorded, 0 pending.
-- Phase 2 sandbox HTTP run on backend/app.js against a database built by fresh-install from the live baseline: 39/39 checks passed (work log P).
+- d43110c (Phase 13 Block AN) on origin/main: backend 221/221 tests, Vite production build passed, largest JS chunk 311.24 kB (reported 2026-11-29).
+- 2026-11-30: main working tree clean at d43110c; 9 unreviewed redesign files moved to local branch wip/premium-redesign (b1b6863).
 
 NEXT ACTION:
-Review the live npm run db:check:academic output, then migration 028 (role ENUM) and any approved data fixes, then the Phase 2 UI check, then Phase 3 (student admission workflow).
+Review read-only npm run db:migrate:status and npm run db:check:academic. If FOUND rows remain, decide on the prepared academic data fix (dry run first, apply only after explicit approval) before P2/P3 work. Then choose the next Phase 13 block: responsive layout check (needs an agreed browser verification method) or review of wip/premium-redesign as its own block.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -856,3 +858,18 @@ Verification: backend tests and Vite production build run by the guarded PowerSh
 - Preserved existing Admin and Teacher responsive layouts.
 - No database migration or live database operation.
 - Validation: backend tests and frontend production build executed before commit.
+
+<!-- TRACKER-UPDATE-2026-11-30-AO -->
+## Work Log — 2026-11-30 (Phase 13, Block AO: re-anchor and preservation of uncommitted redesign; no code change, no migration)
+
+Found after d43110c: 9 modified, uncommitted frontend files (8 CSS files and the inline style block of src/TeacherPortal.jsx), 1,472 insertions and 14 deletions, written 2026-11-29 23:38 to 2026-11-30 00:10 in several passes by a script or tool (identical timestamps, mixed CRLF/LF). Content: a visual redesign (sections PREMIUM WORKSPACE REDESIGN, FINAL PREMIUM VISUAL SYSTEM, shared indigo theme). No backend, migration or data change. Not part of any tracker block and not approved.
+
+Preserved, not reviewed: committed on local branch wip/premium-redesign (b1b6863; not pushed, not merged). main returned to d43110c with a clean working tree. Nothing was discarded.
+
+Issues in that branch to fix before any merge: (1) src/styles/greenfield.css changes .sidebar to .app .sidebar; the higher specificity overrides every .sidebar breakpoint rule, so the sidebar stays 264px at tablet widths. (2) outline: 0 on focus rules in src/TeacherPortal.jsx, src/TeacherProfile.css and src/TeacherProfileApprovals.css overrides the Block AM :focus-visible ring; the box-shadow replacement is not shown in forced-colors mode. (3) The last greenfield.css edit (00:10:16) is newer than the last dist build (00:09:59), so the final state was never built. (4) Mixed line endings in src/StudentPortal.css. CSS syntax parse of the 8 CSS files: no errors. Browser review: not done.
+
+Tracker corrections: header commit, section 5 status note, section 11 execution control (it still described Phase 2). Block AN commit: d43110c.
+
+Observed, not changed: Phase 14 work (route authorization audit, session guard, audit coverage, input validation review) and Phase 15 work (deployment documentation, baseline schema, fresh-install, createAdmin) are recorded in work logs F to K. Still open there: deployment configuration review, browser verification of live flows, the responsive layout check, and the GPA rule for Midterm and Final (institutional decision).
+
+Next: see section 11.
