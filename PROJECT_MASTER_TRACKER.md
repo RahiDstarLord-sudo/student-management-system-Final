@@ -131,7 +131,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-37 | Teacher reschedule requests | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
 | TIME-38 | Student timetable | Implemented (department-scoped) | StudentPortal, fits 390px | Existing schema | Sandbox HTTP + browser: published classes of selected courses only; drafts and archived versions hidden (Block AU) | SQL shape test + sandbox | VERIFIED IN SANDBOX |
 | TIME-39 | Enrollment-based filtering | Implemented in student timetable query (course selection + active enrollment + section) | N/A | Existing schema | Sandbox HTTP: a course not selected is not shown (Block AU) | Sandbox | VERIFIED IN SANDBOX |
-| TIME-40 | Timetable notifications | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
+| TIME-40 | Timetable notifications | Publish notifies the version's teachers and the students who see it ("Timetable published", or "Timetable updated" when it replaces a published version); a holiday added, changed (name, type or dates) or removed is announced to every active teacher and student, unless it is already over; never blocks the change | Notifications in the teacher and student portals; counts in the admin notice | Existing schema (notifications) | Sandbox HTTP + browser (Block BJ) | timetableNotifications.test.js | VERIFIED IN SANDBOX |
 | TIME-41 | Admin/Teacher/Student authorization | Middleware exists | Role UI exists | Roles/permissions | Sandbox HTTP: teacher and student 403 on timetable and versions, teacher 403 on the student timetable (Block AU) | Sandbox | VERIFIED IN SANDBOX |
 | QA-01 | Backend auth middleware tests | Implemented | N/A | DB mocked | Tested | 19/19 PASS (2026-11-27) | VERIFIED COMPLETE (middleware scope only) |
 | QA-02 | HTTP app integration tests | Implemented | N/A | No live DB workflow | Tested | 8/8 PASS | VERIFIED COMPLETE (tested cases only) |
@@ -198,7 +198,7 @@ P2 - structure and hygiene
 - Fee policy (decided 2026-12-01, Block BH): a waiver or discount may lower the charge to zero, also on a paid invoice; money paid above the charge is a credit, shown on the invoice; a refund returns at most the credit and never reopens a balance (a payment reversal is not supported). Still open: invoices for students who are not active, and due dates in the past.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
-P3 - plan items not started: responsive layout check (Phase 13), Excel export, recurring scheduling, drag-and-drop, automatic generation, reschedule requests, timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
+P3 - plan items not started: responsive layout check (Phase 13), Excel export, recurring scheduling, drag-and-drop, automatic generation, reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
 - Timetable assumptions (Block BI, Claude's choice, to confirm): college default 20 teaching hours a week; holidays are college-wide (not per department); attendance already taken inside a new holiday is kept and only reported; printed routine starts on Saturday.
 
 ## 6. Duplicate and Cleanup Register
@@ -302,9 +302,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Block BI: timetable features (holiday calendar, teacher workload limit, copy a semester timetable, print/PDF); migration 033.
+Block BJ: timetable notifications (publish and holiday changes); no migration. Block BI applied on the user's PC 2026-12-02 (a74cfbf, migration 033 applied).
 
 LAST VERIFIED RESULT:
+- Block BJ: backend suite 304/304, production build passed; sandbox HTTP 73/73; student notifications page checked in the browser.
 - Block BI: backend suite 300/300 (also with a reachable database: no rows written), production build passed; sandbox HTTP 63/63 on MariaDB 10.11 with migration 033; browser screenshots of admin, teacher and student pages at 1440px and 390px (no side scroll).
 - Block BH: backend suite 288/288 (database unreachable), production build passed; sandbox fee policy 9/9 and Phase 10 70/70 (updated for the policy); per-ID registration limits checked live.
 - wip/premium-redesign (b1b6863) is still local and not merged.
@@ -1161,4 +1162,13 @@ Frontend: Timetable page tabs Weekly schedule / Teacher workload / Holiday calen
 Test hygiene: feePolicy.test.js (Block BH) wrote an audit row through db.query and kept the test process open when backend/.env pointed at a reachable database; db.query is now stubbed there. The full suite now writes nothing to a reachable database (checked row counts before and after).
 
 Evidence: backend 300/300; build passed; sandbox HTTP 63/63 (validation, roles, holiday effects, limits with dated classes, publish refusal, cross-year copy and publish); browser at 1440px and 390px. Tests: timetableCalendarWorkload.test.js (11), teacherDashboard.test.js (+1), serverLocalToday.test.js, routeAccess.test.js updated.
+
+<!-- TRACKER-UPDATE-BJ -->
+## Work Log — 2026-12-02 (Block BJ: timetable notifications; no migration)
+
+Block BI ran on the user's PC: a74cfbf pushed, tests 300/300, migration 033 applied; the user confirmed the pages work after restarting the API.
+
+backend/src/utils/timetableNotify.js. Publishing a timetable version notifies, after the commit, the teachers with a class in it and the students who see it in their timetable (department of the version, a selected course with a class in it, active enrollment in its year and semester, active login). Title "Timetable published", or "Timetable updated" when it replaced a published version of the same scope. A holiday that has not ended is announced to every active teacher and student when it is added, when its name, type or dates change (a change of notes alone is not announced), and when it is removed ("Holiday cancelled ... classes are held"). Type Timetable or Holiday. A notification failure is logged and never undoes the change. Responses carry the counts (publish: notified.teachers and notified.students; holidays: notified), shown in the administrator's notice.
+
+Evidence: sandbox HTTP 73/73 (BI checks plus 10 for notifications: who is told, past holidays and notes-only edits not announced, a 2025 timetable not announced to a 2026 student). Tests: timetableNotifications.test.js (4). No schema or stored data change.
 

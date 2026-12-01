@@ -246,7 +246,9 @@ function HolidayCalendarPanel() {
       setModal(false);
       await refresh();
       const recorded = Number(data.recorded_attendance_sessions || 0);
+      const sent = Number(data.notified || 0);
       setNotice(`${data.holiday.title} ${editing ? "updated" : "added"} (${data.days} day${data.days === 1 ? "" : "s"}).` +
+        (sent ? ` ${sent} teacher and student account${sent === 1 ? " was" : "s were"} notified.` : "") +
         (recorded ? ` Attendance was already taken for ${recorded} class${recorded === 1 ? "" : "es"} in these dates; it is kept. Review it in Attendance Reports if those classes did not take place.` : ""));
     } catch (err) {
       setFormError(err.message);
@@ -262,7 +264,8 @@ function HolidayCalendarPanel() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not remove the holiday.");
       await refresh();
-      setNotice(`${holiday.title} removed.`);
+      const sent = Number(data.notified || 0);
+      setNotice(`${holiday.title} removed.` + (sent ? ` ${sent} teacher and student account${sent === 1 ? " was" : "s were"} notified that classes are held.` : ""));
     } catch (err) {
       setNotice(err.message);
     }
@@ -852,7 +855,9 @@ export function TimetablePage() {
       }
 
       await refreshVersions(selectedVersionId);
-      setNotice("Timetable version published successfully.");
+      const t = Number(data.notified?.teachers || 0);
+      const st = Number(data.notified?.students || 0);
+      setNotice(`Timetable version published. Notified ${t} teacher${t === 1 ? "" : "s"} and ${st} student${st === 1 ? "" : "s"}.`);
     } catch (err) {
       setNotice(err.message);
     } finally {

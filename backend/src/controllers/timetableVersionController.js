@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const { findPublishRuleConflicts, validateEntryAssignment } = require("../utils/timetableRules");
 const { findWorkloadPublishConflicts } = require("../utils/teacherWorkload");
+const { notifyTimetablePublished } = require("../utils/timetableNotify");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 async function getTimetableVersions(req, res) {
@@ -584,7 +585,7 @@ async function publishTimetableVersion(req, res) {
         conflicts: workloadConflicts
       });
     }
-    await connection.query(
+    const [replacedResult] = await connection.query(
       `UPDATE timetable_versions
        SET status = 'archived', updated_by = ?
        WHERE department_id = ?
@@ -620,11 +621,17 @@ async function publishTimetableVersion(req, res) {
       newValues: { status: "published", published_by: req.user.id }
     });
 
+    // The teachers and students of this timetable are told after it is saved.
+    const notified = await notifyTimetablePublished(versionId, {
+      replaced: Number(replacedResult && replacedResult.affectedRows) > 0
+    });
+
     return res.json({
       success: true,
       message: "Timetable version published successfully.",
       version_id: versionId,
-      status: "published"
+      status: "published",
+      notified
     });
   } catch (error) {
     if (transactionStarted && connection) {

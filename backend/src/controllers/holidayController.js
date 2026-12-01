@@ -2,6 +2,7 @@ const db = require("../config/db");
 const { isRealDate, localDate } = require("../utils/dateUtils");
 const { writeAuditLog } = require("../utils/auditLogger");
 const { HOLIDAY_COLUMNS, addDays, holidaysBetween } = require("../utils/holidayCalendar");
+const { notifyHolidayChange } = require("../utils/timetableNotify");
 
 const HOLIDAY_TYPES = ["Public holiday", "College holiday", "Semester break", "Other"];
 const MAX_HOLIDAY_DAYS = 120;
@@ -84,11 +85,14 @@ async function createHoliday(req, res) {
       entityId: result.insertId,
       newValues: { title: v.title, holiday_type: v.holidayType, start_date: v.startDate, end_date: v.endDate, notes: v.notes },
     });
+    const holiday = { id: result.insertId, title: v.title, holiday_type: v.holidayType, start_date: v.startDate, end_date: v.endDate, notes: v.notes };
+    const notified = await notifyHolidayChange("added", holiday, localDate());
     res.status(201).json({
       success: true,
-      holiday: { id: result.insertId, title: v.title, holiday_type: v.holidayType, start_date: v.startDate, end_date: v.endDate, notes: v.notes },
+      holiday,
       days: v.days,
       recorded_attendance_sessions: recordedAttendance,
+      notified,
     });
   } catch (error) {
     console.error("Create holiday failed:", error);
@@ -121,11 +125,22 @@ async function updateHoliday(req, res) {
       oldValues: rows[0],
       newValues: { title: v.title, holiday_type: v.holidayType, start_date: v.startDate, end_date: v.endDate, notes: v.notes },
     });
+    const holiday = { id, title: v.title, holiday_type: v.holidayType, start_date: v.startDate, end_date: v.endDate, notes: v.notes };
+    // A change of name, type or dates is announced (to the new dates, or the old ones if the
+    // holiday moved into the past); a change of notes alone is not.
+    const before = rows[0];
+    const announced = before.title !== v.title || before.holiday_type !== v.holidayType ||
+      before.start_date !== v.startDate || before.end_date !== v.endDate;
+    const today = localDate();
+    const notified = !announced ? 0
+      : v.endDate >= today ? await notifyHolidayChange("changed", holiday, today)
+      : await notifyHolidayChange("removed", before, today);
     res.json({
       success: true,
-      holiday: { id, title: v.title, holiday_type: v.holidayType, start_date: v.startDate, end_date: v.endDate, notes: v.notes },
+      holiday,
       days: v.days,
       recorded_attendance_sessions: recordedAttendance,
+      notified,
     });
   } catch (error) {
     console.error("Update holiday failed:", error);
@@ -147,7 +162,8 @@ async function deleteHoliday(req, res) {
       entityId: id,
       oldValues: rows[0],
     });
-    res.json({ success: true });
+    const notified = await notifyHolidayChange("removed", rows[0], localDate());
+    res.json({ success: true, notified });
   } catch (error) {
     console.error("Delete holiday failed:", error);
     res.status(500).json({ error: "Could not remove the holiday." });
