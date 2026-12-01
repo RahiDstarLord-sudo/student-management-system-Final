@@ -1,6 +1,9 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { API_BASE } from "./services/apiConfig";
+// Shared admin module styles. This page is loaded on its own (React.lazy), so it must bring them itself;
+// before, they arrived only after another admin module page had been opened.
+import "./AdminModules.css";
 
 
 export default function CourseRequestsPage() {

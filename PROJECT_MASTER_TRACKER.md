@@ -301,10 +301,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 12 Dashboards verified and corrected in Block BA (see the BA work log).
+Admin pages after a browser reload fixed in Block BB (see the BB work log); Phase 13 global UI/UX review continues.
 
 LAST VERIFIED RESULT:
-- Block BA: backend suite 261/261 (database unreachable, run in Asia/Dhaka and UTC), production build passed, sandbox HTTP 29/29 (dashboards) and 34/34 (timetable regression).
+- Block BB: backend suite 264/264 (database unreachable), production build passed; all 21 admin pages opened directly after a reload render the same as after visiting every page (screenshot comparison, 0.0% difference).
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
@@ -1047,5 +1047,18 @@ Sandbox (29/29 HTTP): admin dashboard refused to teacher, student and anonymous 
 Defect found and fixed: the teacher dashboard (today's classes and today's attendance sessions), the teacher timetable and the student timetable took "today" from the database clock (CURDATE()). A database in UTC (the sandbox; common on hosting) is still on the previous day between midnight and 06:00 in Dhaka, so a teacher would see the previous day's classes and attendance tasks. These queries now take the date from the API server, like the rest of the API (new localDate() in backend/src/utils/dateUtils.js).
 
 Tests: serverLocalToday.test.js (3); teacherDashboard, timetableRules and studentTimetableAllocation follow the new query form. The suite passes with the process in Asia/Dhaka and in UTC. No data was changed.
+
+Next: Phase 13 global UI/UX review, then Phase 14 security and QA.
+
+<!-- TRACKER-UPDATE-UI-BB -->
+## Work Log — 2026-12-01 (UI Block BB: admin pages after a browser reload; frontend only)
+
+Reported by the user: Registration & IDs and Course Requests (and other modules) "break" after a refresh or reload.
+
+Cause, reproduced in the sandbox: both pages are loaded on their own (React.lazy) and use the shared module styles (AdminModules.css) without importing them. Those styles arrived only with another admin module page (Examinations, Timetable, Messages, Settings, Academic Structure). After a reload, opening one of these two pages first showed it unstyled: summary cards as plain text, the table squeezed, buttons without layout. Second problem: the open page was kept only in memory, so every reload returned the administrator to the dashboard.
+
+Fix: RegistrationManagementPage.jsx and CourseRequestsPage.jsx import AdminModules.css themselves. The open admin page is kept in the address (#/registration-and-ids, #/course-requests and so on), so a reload keeps the page and the browser's back and forward buttons move between pages; signing out clears it.
+
+Evidence: before the fix the two pages opened after a reload had no AdminModules.css and rendered unstyled; after it, each of the 21 admin pages opened directly after a reload matches the same page after visiting every page (screenshot difference 0.0%). Reload keeps the page for all 21; back returns to the previous page. Test adminPageReload.test.js (3) fails on the old page files.
 
 Next: Phase 13 global UI/UX review, then Phase 14 security and QA.

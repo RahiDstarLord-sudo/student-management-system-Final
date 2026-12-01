@@ -168,9 +168,19 @@ function SuccessToast({ message, onDismiss, duration = 4000 }) {
    03. MAIN APPLICATION
 ========================================================= */
 
+// The open admin page lives in the address (#/registration-ids), so a browser reload or the
+// back button keeps the administrator on the same page instead of returning to the dashboard.
+const ADMIN_PAGES = navigation.flatMap((section) => section.items.map((item) => item.label));
+const pageSlug = (label) => label.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function pageFromHash() {
+  if (typeof window === "undefined") return "Dashboard";
+  const slug = window.location.hash.replace(/^#\/?/, "");
+  return ADMIN_PAGES.find((label) => pageSlug(label) === slug) || "Dashboard";
+}
+
 function App() {
   // Navigation
-  const [activePage, setActivePage] = useState("Dashboard");
+  const [activePage, setActivePage] = useState(pageFromHash);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
 
@@ -206,6 +216,23 @@ function App() {
       return null;
     }
   });
+
+  // Keep the address in step with the open admin page, and follow the browser's back and forward.
+  useEffect(() => {
+    if (!user || user.role !== "admin") return;
+    const target = `#/${pageSlug(activePage)}`;
+    if (window.location.hash !== target) window.history.pushState(null, "", target);
+  }, [user, activePage]);
+
+  useEffect(() => {
+    const follow = () => setActivePage(pageFromHash());
+    window.addEventListener("popstate", follow);
+    window.addEventListener("hashchange", follow);
+    return () => {
+      window.removeEventListener("popstate", follow);
+      window.removeEventListener("hashchange", follow);
+    };
+  }, []);
 
   /* -------------------- DATA LOADING -------------------- */
 
@@ -279,6 +306,8 @@ function App() {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
+    setActivePage("Dashboard");
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
     if (token) {
       fetch(`${API_BASE}/logout`, {
