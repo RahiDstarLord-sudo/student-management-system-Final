@@ -1247,3 +1247,5 @@ Phase 13 responsive review: 21 admin pages, the teacher portal and 12 student ta
 
 Tests: policyDefaults.test.js (5), responsiveReview.test.js (2). All feature rows in section 3 are now VERIFIED (sandbox or complete).
 
+Follow-up (2026-12-02, same block): on the user's PC the BP tests stopped at 324/327. Cause: Git on Windows checks out changed files with CRLF line endings; BP changed src/App.jsx, which until then had LF on that PC, and three older tests that read App.jsx as text (adminPageReload, leaveRequestsPage) assume LF. Reproduced in the sandbox with core.autocrlf=true (324/327). Fix: backend/tests/lineEndings.setup.js, loaded by npm test (--require), gives text read from the frontend and backend src folders with LF endings; migration files are not touched (their checksums are read as stored). With CRLF: 327/327. Block scripts are now also checked on a CRLF checkout.
+

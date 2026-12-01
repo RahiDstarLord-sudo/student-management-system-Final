@@ -7,7 +7,7 @@
     "start": "node server.js",
     "preflight": "node scripts/preflight.js",
     "db:backup": "node scripts/dumpDatabase.js",
-    "test": "node --test tests/*.test.js",
+    "test": "node --require ./tests/lineEndings.setup.js --test tests/*.test.js",
     "db:migrate:status": "node scripts/migrate.js status",
     "db:migrate:baseline": "node scripts/migrate.js baseline-existing",
     "db:migrate": "node scripts/migrate.js migrate",
