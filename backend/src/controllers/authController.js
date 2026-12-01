@@ -11,6 +11,10 @@ if (!JWT_SECRET) {
   throw new Error("JWT_SECRET is missing in .env");
 }
 
+// An unknown email or ID still costs one bcrypt comparison (cost 12, like stored passwords),
+// so the response time does not reveal which accounts exist.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(18).toString("base64"), 12);
+
 const MAX_FAILURES = 10;
 const BLOCK_WINDOW_MINUTES = 15;
 
@@ -176,12 +180,13 @@ function login(req, res) {
           const user = rows[0];
           let passwordMatches = false;
 
-          if (user) {
+          {
             try {
-              passwordMatches = await bcrypt.compare(
+              const matches = await bcrypt.compare(
                 password,
-                user.password_hash
+                user && user.password_hash ? user.password_hash : DUMMY_PASSWORD_HASH
               );
+              passwordMatches = Boolean(user && user.password_hash) && matches;
             } catch (compareErr) {
               console.error("Password verification error:", compareErr);
               return res.status(500).json({

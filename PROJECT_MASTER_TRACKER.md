@@ -54,11 +54,11 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | FND-02 | Frontend production build | N/A | Implemented | N/A | Build passed | Build evidence | VERIFIED COMPLETE |
 | FND-04 | Migration checksum verification (line endings, pinned drift) | backend/scripts/migrate.js, migrationChecksum.js | N/A | schema_migrations (read only) | npm run db:migrate:status on live DB: 20/20 recorded, 0 pending (2026-11-29) | migrationChecksum.test.js, 9 tests | VERIFIED COMPLETE (status command only; migrate command not run) |
 | FND-03 | API base URL configuration | N/A | Implemented (VITE_API_BASE, default http://localhost:5000/api) | N/A | Login and API calls work in local run | Not tested | IMPLEMENTED — NOT TESTED |
-| AUTH-01 | Login | Implemented | Implemented | Existing users/sessions | Partial | Middleware tests only | IMPLEMENTED — NOT TESTED |
-| AUTH-02 | Logout/session invalidation | Implemented | Implemented | user_sessions migration | Partial | Route auth only | IMPLEMENTED — NOT TESTED |
+| AUTH-01 | Login | Implemented | Implemented | Existing users/sessions | Sandbox (Block BE): throttle per identifier and address (10 failures, 15 minutes), suspended and unapproved accounts refused, same response time for unknown and known accounts (about 360 ms each) | securityHardening.test.js + auth tests | VERIFIED IN SANDBOX |
+| AUTH-02 | Logout/session invalidation | Implemented | Implemented | user_sessions migration | Sandbox (Block BE): logout revokes the session (the next call answers 401); password change revokes the other sessions | Auth tests + sandbox | VERIFIED IN SANDBOX |
 | AUTH-03 | JWT/session validation | Implemented | N/A | Existing session table | Middleware tested | PASS | VERIFIED COMPLETE (middleware scope only) |
-| AUTH-04 | Password change | Implemented | Implemented | Existing users | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
-| AUTH-05 | Role and permission enforcement | Implemented | Role-based UI exists | Roles/permissions migrations | Partial | Middleware tests PASS | IMPLEMENTED — NOT TESTED |
+| AUTH-04 | Password change | Implemented | Implemented | Existing users | Temporary password must be changed before anything else; 8 to 128 characters; must differ; other sessions revoked; audited | Auth gate tests + code review (Block BE) | VERIFIED IN SANDBOX |
+| AUTH-05 | Role and permission enforcement | Implemented | Role-based UI exists | Roles/permissions migrations | Sandbox (Block BE): all 174 routes called as anonymous, student and teacher; anonymous reaches only login and the public registration routes; student and teacher reach only their own self-service routes and the course, department and semester lists | Middleware tests + sandbox route matrix | VERIFIED IN SANDBOX |
 | ACAD-01 | Academic structure CRUD | Verified in sandbox; a program, batch or section in use keeps its parent | Browser-verified in sandbox (Chrome, Asia/Dhaka) | Migration 002/018 | Sandbox HTTP 67/67 incl. three roles; browser 11/12 | academicStructureRules (9), departmentCreate, integrityCheck | VERIFIED IN SANDBOX; LIVE DATA FIXED |
 | ACAD-02 | Department management | One create path; active faculty required | Faculty select offers active faculties only (browser) | Existing schema | Sandbox HTTP + browser | departmentCreate.test.js | VERIFIED IN SANDBOX; LIVE DATA FIXED |
 | ACAD-03 | Semester management | Duplicate number 409; active semester needs an active department; a semester in use cannot change department; deactivation fixed | Present in app | Existing schema | Sandbox HTTP | academicStructureRules.test.js | VERIFIED IN SANDBOX |
@@ -137,7 +137,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | QA-02 | HTTP app integration tests | Implemented | N/A | No live DB workflow | Tested | 8/8 PASS | VERIFIED COMPLETE (tested cases only) |
 | QA-03 | Frontend production build | N/A | Tested | N/A | N/A | PASS | VERIFIED COMPLETE |
 | QA-04 | Full module CRUD integration | Partial | Partial | Not verified | Not verified | Not complete | IN PROGRESS |
-| QA-05 | Full role isolation | Middleware exists | UI exists | Existing permissions | Not verified | Partial | IN PROGRESS |
+| QA-05 | Full role isolation | Middleware exists | UI exists | Existing permissions | Route matrix (Block BE) plus object-level checks in Phases 3 to 12 (receipts, leaves, messages, notifications, exam courses) | Sandbox | VERIFIED IN SANDBOX |
 
 ## 4. Existing Work Register
 
@@ -301,14 +301,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 13 global UI/UX: one type system on every admin page in Block BD (see the BD work log).
+Phase 14 Security and QA: route matrix, login hardening and API 404 in Block BE (see the BE work log).
 
 LAST VERIFIED RESULT:
-- Block BD: backend suite 269/269 (database unreachable), production build passed; browser audit of all 21 admin pages: no foreign fonts, no text below 12px except avatar initials.
+- Block BE: backend suite 271/271 (database unreachable, Asia/Dhaka and UTC), production build passed; sandbox route matrix 174 routes x 3 roles; npm audit 0 vulnerabilities (backend production dependencies and frontend).
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 14 Security and QA: authorization matrix for every route, input validation sweep, session and rate-limit review, dependency audit.
+Phase 15 Production readiness: environment and secrets checklist, database backup and restore, build and start procedure, monitoring and logs.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -1084,3 +1084,18 @@ Changes: src/styles/ems-theme.css puts every page on Inter (text) and Bricolage 
 Evidence: the audit afterwards finds no foreign font and no text below 12px on any admin page except avatar initials; student and teacher portals have nothing below 11px. Tests: adminPageStyling.test.js adds 2.
 
 Next: Phase 14 security and QA.
+
+<!-- TRACKER-UPDATE-PHASE14-BE -->
+## Work Log — 2026-12-01 (Phase 14, Block BE: security and QA; no migration)
+
+Route matrix (sandbox): all 174 API routes were listed from the Express routers and called as anonymous, student and teacher with unknown IDs and empty bodies (nothing created). Anonymous reaches only POST /login and the three public registration routes; every other route answers 401. A student reaches only /me, /my/*, /student/*, message reply and read (owner checked in the controller), notifications, change password, and the read-only course, department and semester lists. A teacher reaches only /teachers/me/*, /teacher/attendance, /dashboard/teacher, the same shared self-service routes and the same lists. No administrator route answers a student or a teacher.
+
+Other checks: helmet headers present (nosniff, frame options, HSTS, referrer policy, cross-origin policies); an unknown origin is refused (403); a 200 kB body answers 413; malformed JSON 400; an unsigned token 401; sessions are checked in user_sessions on every call (revoked or expired sessions, suspended accounts and unapproved students or teachers are refused); temporary passwords must be changed first; password change revokes the other sessions; login is throttled per identifier and address. SQL: every query is parameterised; the dynamic parts are fixed column lists or whitelisted table names. Frontend: no dangerouslySetInnerHTML, innerHTML or eval. npm audit: 0 vulnerabilities in backend production dependencies and in the frontend.
+
+Defects found and fixed:
+- Account enumeration by timing: a login for an unknown email or ID answered in about 3 ms, a known one in about 360 ms (one bcrypt comparison), so anyone could tell which accounts exist. An unknown account now runs one comparison against a random cost-12 hash; both take about 360 ms. The dummy hash can never let anyone in (the account must exist).
+- An unknown /api address answered with Express's HTML error page; it now answers JSON 404.
+
+Tests: securityHardening.test.js (2; the timing test fails on the old login). No data was changed.
+
+Next: Phase 15 production readiness.

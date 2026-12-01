@@ -103,6 +103,9 @@ app.use("/api", studentExaminationRoutes);
 app.use("/api/academic-structure", academicStructureRoutes);
 
 
+// Unknown API address: a JSON 404 instead of Express's HTML page.
+app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
+
 // Handle malformed JSON and oversized request bodies.
 app.use((err, req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
