@@ -121,7 +121,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-27 | Admin timetable dashboard | Implemented | Admin timetable UI | Existing schema | Browser (sandbox): versions and published classes shown (Block AU) | Browser | VERIFIED IN SANDBOX |
 | TIME-28 | Weekly timetable builder | Partial evidence | Admin timetable UI | Existing schema | Not fully tested | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-29 | Recurring schedules | Weekly classes repeat by design; one class can be added on several days at once: POST /api/timetable/bulk (Draft only), every day checked like a single entry in one transaction under the timetable lock, all or nothing, the failing day named; audited per class | Add schedule > Also on (day chips) | Existing schema | Sandbox HTTP + browser (Block BM) | timetableBulk.test.js | VERIFIED IN SANDBOX |
-| TIME-30 | Drag-and-drop | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
+| TIME-30 | Drag-and-drop | Weekly grid (Saturday first, hour rows, overlapping classes side by side); in a Draft a class is dragged to another day or time in 15-minute steps and saved through PUT /api/timetable/:id, so every Edit check runs; a refusal leaves it in place with the reason; published and legacy grids read-only; List/Grid choice remembered per browser | Timetable > Weekly schedule > Grid | N/A | Browser drag in the sandbox (Block BN) | timetableGrid.test.js | VERIFIED IN SANDBOX |
 | TIME-31 | Copy/bulk scheduling | Copy a semester's timetable into a Draft of another academic year: day, time, course, room, session kept; dates dropped; sections matched by code; teacher kept only with an assignment in the new year; inactive room cleared; report returned | New timetable > Copy classes from | Existing schema | Sandbox HTTP + browser (Block BI) | timetableCalendarWorkload.test.js | VERIFIED IN SANDBOX |
 | TIME-32 | Auto timetable generation | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
 | TIME-33 | PDF export | Browser print dialog, Save as PDF (no new dependency) | Print / PDF on admin, teacher and student timetables | N/A | Browser (Block BI) | Browser | VERIFIED IN SANDBOX |
@@ -198,7 +198,7 @@ P2 - structure and hygiene
 - Fee policy (decided 2026-12-01, Block BH): a waiver or discount may lower the charge to zero, also on a paid invoice; money paid above the charge is a credit, shown on the invoice; a refund returns at most the credit and never reopens a balance (a payment reversal is not supported). Still open: invoices for students who are not active, and due dates in the past.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
-P3 - plan items not started: responsive layout check (Phase 13), drag-and-drop, automatic generation. Done in Block BM: one class on several days. Done in Block BL: Excel export. Done in Block BK: teacher reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
+P3 - plan items not started: responsive layout check (Phase 13), automatic generation (needs the user's rules). Done in Block BN: drag-and-drop grid. Done in Block BM: one class on several days. Done in Block BL: Excel export. Done in Block BK: teacher reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
 - Timetable assumptions (Block BI, Claude's choice, to confirm): college default 20 teaching hours a week; holidays are college-wide (not per department); attendance already taken inside a new holiday is kept and only reported; printed routine starts on Saturday.
 
 ## 6. Duplicate and Cleanup Register
@@ -302,9 +302,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Block BM: add one class on several days (bulk scheduling); no migration. Block BL applied on the user's PC 2026-12-02 (95b9acc).
+Block BN: weekly grid with drag-and-drop; frontend only. Block BM applied on the user's PC 2026-12-02 (2e9bf68).
 
 LAST VERIFIED RESULT:
+- Block BN: backend suite 315/315, production build passed; drag in the browser: a move saved, a clash refused with nothing changed, published grid not draggable, no side scroll at 390px.
 - Block BM: backend suite 313/313, production build passed; sandbox HTTP 73/73, 27/27 and 10/10 (bulk add); multi-day add checked in the browser.
 - Block BL: backend suite 310/310, production build passed; Excel files downloaded in the browser from the admin, teacher and student pages and opened with openpyxl and LibreOffice.
 - Block BK: backend suite 308/308 (also with a reachable database: no rows written), production build passed; sandbox HTTP 73/73 (BI, BJ) and 27/27 (BK); request, approval and teacher view checked in the browser at 1440px and 390px.
@@ -1207,4 +1208,13 @@ backend/src/controllers/timetableController.js createTimetableBulk, route POST /
 Frontend: Add schedule has "Also on" day chips (not when editing); the button reads "Add on N days" and the notice lists the days.
 
 Evidence: sandbox HTTP 10/10 (validation, role, three days, all-or-nothing on a clash, workload across days of one request, lab room, audit, published refused); browser add on Monday, Wednesday, Friday. Tests: timetableBulk.test.js (3); timetableCalendarWorkload.test.js count updated.
+
+<!-- TRACKER-UPDATE-BN -->
+## Work Log — 2026-12-02 (Block BN: weekly grid with drag-and-drop; frontend only)
+
+Block BM ran on the user's PC: 2e9bf68 pushed, tests 313/313.
+
+src/AdminModules.jsx: Weekly schedule has List and Grid (remembered in the browser). Grid: days as columns from Saturday (Friday only when it has classes), hours as rows from an hour before the first class, classes placed by time and length, overlapping classes side by side, labs in blue. In a Draft a class is dragged to another day or time (15-minute steps, length kept, a dashed outline shows the drop); it is saved with PUT /api/timetable/:id carrying the class's other fields, so the server runs the same checks as Edit (clash, room and section, assignment, other published timetables, availability, workload). On a refusal nothing changes and the notice gives the reason. Published and legacy grids cannot be dragged. HTML drag and drop does not work on touch screens; there, Edit in the List view is used. No API or schema change.
+
+Evidence: browser in the sandbox: Sunday 08:00 dragged to Wednesday 13:00 and saved; Tuesday 08:00 dragged onto it refused ("This section already has another class"), database unchanged; 0 of 2 published classes draggable; no side scroll at 390px. Tests: timetableGrid.test.js (2).
 

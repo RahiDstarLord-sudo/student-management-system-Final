@@ -1327,3 +1327,32 @@ body.gf-ems .tt-also-days label {
 }
 body.gf-ems .tt-also-days label:has(input:checked) { border-color: var(--gf-leaf); background: var(--gf-leaf-soft); color: var(--gf-leaf); }
 body.gf-ems .module-form .tt-also-days input[type="checkbox"] { width: auto; min-height: 0; margin: 0; accent-color: var(--gf-leaf); }
+
+/* Block BN: weekly grid with drag and drop */
+body.gf-ems .tt-grid-wrap { overflow-x: auto; max-width: 100%; }
+body.gf-ems .tt-grid { display: grid; min-width: 720px; border: 1px solid var(--gf-line); border-radius: var(--gf-r-md); overflow: hidden; background: #fff; }
+body.gf-ems .tt-grid-corner, body.gf-ems .tt-grid-dayhead { position: sticky; top: 0; z-index: 2; background: var(--gf-mist); border-bottom: 1px solid var(--gf-line); }
+body.gf-ems .tt-grid-dayhead { padding: 10px 8px; font-size: 13px; font-weight: 700; color: var(--gf-ink); text-align: center; border-left: 1px solid var(--gf-line); }
+body.gf-ems .tt-grid-hours { position: relative; }
+body.gf-ems .tt-grid-hours span { position: absolute; right: 8px; transform: translateY(-50%); font-size: 12px; color: var(--gf-muted); font-variant-numeric: tabular-nums; }
+body.gf-ems .tt-grid-hours span:first-child { transform: none; }
+body.gf-ems .tt-grid-day { position: relative; border-left: 1px solid var(--gf-line); }
+body.gf-ems .tt-grid-day.is-target { background: #f6faf8; }
+body.gf-ems .tt-grid-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #e4ebe7; }
+body.gf-ems .tt-grid-class {
+  position: absolute; box-sizing: border-box; overflow: hidden; padding: 5px 7px; border-radius: 8px;
+  background: var(--gf-leaf-soft); border: 1px solid #b9dcc9; border-left: 4px solid var(--gf-leaf); color: var(--gf-ink);
+  display: grid; align-content: start; gap: 1px; line-height: 1.25;
+}
+body.gf-ems .tt-grid-class.is-lab { background: var(--gf-sky-soft); border-color: #c4d6e8; border-left-color: #3f6f9c; }
+body.gf-ems .tt-grid-class.is-draggable { cursor: grab; }
+body.gf-ems .tt-grid-class.is-draggable:active { cursor: grabbing; }
+body.gf-ems .tt-grid-class.is-busy { opacity: .55; }
+body.gf-ems .tt-grid-class strong { font-size: 13px; }
+body.gf-ems .tt-grid-class span { font-size: 12px; color: var(--gf-text); font-variant-numeric: tabular-nums; }
+body.gf-ems main .tt-grid-class small { font-size: 12px; color: var(--gf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.gf-ems .tt-grid-ghost {
+  position: absolute; left: 3px; right: 3px; z-index: 1; border: 2px dashed var(--gf-leaf); border-radius: 8px;
+  background: rgba(31, 122, 85, .08); color: var(--gf-leaf); font-size: 12px; font-weight: 700; padding: 4px 6px; pointer-events: none;
+}
+body.gf-ems .tt-grid-hint { margin: 10px 0 0; font-size: 12px; color: var(--gf-muted); }

@@ -491,6 +491,101 @@ function TeacherWorkloadPanel({ version, refreshKey }) {
   );
 }
 
+const GRID_DAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const PX_PER_MIN = 1.1;
+const SNAP_MIN = 15;
+const toMin = t => { const [h, m] = String(t || "0:0").slice(0, 5).split(":").map(Number); return h * 60 + m; };
+const toClock = n => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+
+// Side-by-side lanes for classes that overlap on one day.
+function laneLayout(list) {
+  const sorted = [...list].sort((a, b) => toMin(a.start_time) - toMin(b.start_time));
+  const laneEnds = [];
+  const placed = sorted.map(item => {
+    const start = toMin(item.start_time);
+    let lane = laneEnds.findIndex(end => end <= start);
+    if (lane === -1) { lane = laneEnds.length; laneEnds.push(0); }
+    laneEnds[lane] = toMin(item.end_time);
+    return { item, lane };
+  });
+  return { placed, lanes: Math.max(1, laneEnds.length) };
+}
+
+function WeekGrid({ items, sections, editable, busyId, onMove }) {
+  const [drag, setDrag] = useState(null); // { item, grabMin }
+  const [hover, setHover] = useState(null); // { day, start }
+  const starts = items.map(i => toMin(i.start_time));
+  const ends = items.map(i => toMin(i.end_time));
+  const first = Math.max(0, Math.min(8 * 60, ...starts) - 60) - (Math.max(0, Math.min(8 * 60, ...starts) - 60) % 60);
+  const last = Math.min(24 * 60, Math.max(17 * 60, ...ends) + 60);
+  const shown = GRID_DAYS.filter(d => d !== "Friday" || items.some(i => i.day_of_week === "Friday"));
+  const height = (last - first) * PX_PER_MIN;
+  const hours = [];
+  for (let m = first; m < last; m += 60) hours.push(m);
+  const sectionCode = id => sections.find(s => String(s.id) === String(id))?.section_code;
+
+  const dropTarget = (e, day) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const raw = (e.clientY - rect.top) / PX_PER_MIN + first - (drag?.grabMin || 0);
+    const length = drag ? toMin(drag.item.end_time) - toMin(drag.item.start_time) : 60;
+    const start = Math.min(Math.max(first, Math.round(raw / SNAP_MIN) * SNAP_MIN), last - length);
+    return { day, start, end: start + length };
+  };
+
+  return (
+    <div className="tt-grid-wrap">
+      <div className="tt-grid" style={{ gridTemplateColumns: `56px repeat(${shown.length}, minmax(120px, 1fr))` }}>
+        <div className="tt-grid-corner" />
+        {shown.map(d => <div key={d} className="tt-grid-dayhead">{d}</div>)}
+        <div className="tt-grid-hours" style={{ height }}>
+          {hours.map(m => <span key={m} style={{ top: (m - first) * PX_PER_MIN }}>{toClock(m)}</span>)}
+        </div>
+        {shown.map(d => {
+          const { placed, lanes } = laneLayout(items.filter(i => i.day_of_week === d));
+          const ghost = hover && hover.day === d && drag;
+          return (
+            <div key={d} className={`tt-grid-day ${ghost ? "is-target" : ""}`} style={{ height }}
+              onDragOver={editable ? e => { e.preventDefault(); const t = dropTarget(e, d); if (!hover || hover.day !== t.day || hover.start !== t.start) setHover(t); } : undefined}
+              onDragLeave={editable ? e => { if (!e.currentTarget.contains(e.relatedTarget)) setHover(null); } : undefined}
+              onDrop={editable ? e => { e.preventDefault(); const t = dropTarget(e, d); const it = drag?.item; setDrag(null); setHover(null); if (it) onMove(it, t.day, toClock(t.start), toClock(t.end)); } : undefined}>
+              {hours.map(m => <i key={m} className="tt-grid-line" style={{ top: (m - first) * PX_PER_MIN }} />)}
+              {ghost && (
+                <div className="tt-grid-ghost" style={{ top: (hover.start - first) * PX_PER_MIN, height: (hover.end - hover.start) * PX_PER_MIN }}>
+                  {toClock(hover.start)}–{toClock(hover.end)}
+                </div>
+              )}
+              {placed.map(({ item, lane }) => {
+                const top = (toMin(item.start_time) - first) * PX_PER_MIN;
+                const h = Math.max(28, (toMin(item.end_time) - toMin(item.start_time)) * PX_PER_MIN);
+                const code = sectionCode(item.section_id);
+                return (
+                  <div key={item.id}
+                    className={`tt-grid-class ${item.session_type === "lab" ? "is-lab" : ""} ${busyId === item.id ? "is-busy" : ""} ${editable ? "is-draggable" : ""}`}
+                    style={{ top, height: h, left: `calc(${(lane / lanes) * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}
+                    draggable={editable && !busyId}
+                    onDragStart={e => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setDrag({ item, grabMin: Math.round((e.clientY - rect.top) / PX_PER_MIN) });
+                      e.dataTransfer.effectAllowed = "move";
+                      try { e.dataTransfer.setData("text/plain", String(item.id)); } catch { /* some browsers need data */ }
+                    }}
+                    onDragEnd={() => { setDrag(null); setHover(null); }}
+                    title={`${item.course_code || ""} ${item.course_name || ""}\n${String(item.start_time).slice(0, 5)}–${String(item.end_time).slice(0, 5)}${item.teacher_name ? `\n${item.teacher_name}` : ""}${item.room ? `\n${item.room}` : ""}`}>
+                    <strong>{item.course_code || "Class"}</strong>
+                    <span>{String(item.start_time).slice(0, 5)}–{String(item.end_time).slice(0, 5)}</span>
+                    <small>{[code && `Sec ${code}`, item.room, item.teacher_name].filter(Boolean).join(" · ")}</small>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+      {editable && <p className="tt-grid-hint">Drag a class to move it, in steps of 15 minutes. Touch screens: use Edit in the List view.</p>}
+    </div>
+  );
+}
+
 function ChangeRequestsPanel({ onChanged }) {
   const [status, setStatus] = useState("Pending");
   const { items, loading, error, refresh } = useResource(`/timetable/change-requests${status === "All" ? "" : `?status=${status}`}`);
@@ -622,6 +717,13 @@ export function TimetablePage() {
   useEffect(() => { loadPendingCount(); }, [loadPendingCount]);
   const [copyFromId, setCopyFromId] = useState("");
   const [extraDays, setExtraDays] = useState([]);
+  const [layout, setLayout] = useState(() => {
+    try { return localStorage.getItem("gf.timetable.layout") === "grid" ? "grid" : "list"; } catch { return "list"; }
+  });
+  const chooseLayout = value => {
+    setLayout(value);
+    try { localStorage.setItem("gf.timetable.layout", value); } catch { /* remembered for this visit only */ }
+  };
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -814,6 +916,45 @@ export function TimetablePage() {
       setNotice(err.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  const [movingId, setMovingId] = useState(null);
+
+  // Drag and drop in the grid: the class keeps everything but its day and times, and is saved
+  // through the same PUT as Edit, so every timetable check runs. On a refusal nothing changes.
+  async function moveEntry(item, newDay, newStart, newEnd) {
+    if (!canEdit || isLegacy || movingId) return;
+    const hm = value => String(value || "").slice(0, 5);
+    if (item.day_of_week === newDay && hm(item.start_time) === newStart) return;
+    setMovingId(item.id);
+    setNotice("");
+    try {
+      const payload = {
+        day_of_week: newDay,
+        start_time: newStart,
+        end_time: newEnd,
+        course_id: item.course_id || null,
+        teacher_id: item.teacher_id || null,
+        room: item.room || "",
+        room_id: item.room_id || null,
+        section_id: item.section_id || null,
+        semester: item.semester,
+        academic_year: item.academic_year,
+        session_type: item.session_type || "lecture",
+        effective_from: item.effective_from || null,
+        effective_until: item.effective_until || null,
+        version_id: Number(selectedVersionId)
+      };
+      const response = await fetch(`${API_BASE}/timetable/${item.id}`, { method: "PUT", headers: headers(), body: JSON.stringify(payload) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The class could not be moved.");
+      await refreshEntries();
+      setNotice(`${item.course_code || "Class"} moved to ${newDay} ${newStart}–${newEnd}.`);
+    } catch (err) {
+      setNotice(`Not moved: ${err.message}`);
+    } finally {
+      setMovingId(null);
     }
   }
 
@@ -1193,16 +1334,26 @@ export function TimetablePage() {
         <div className="module-toolbar">
           <div>
             <h3>Weekly schedule</h3>
-            <p>Review class sessions in the selected timetable version</p>
+            <p>{layout === "grid" && canEdit && !isLegacy
+              ? "Drag a class to another day or time to move it. The same checks as Edit are run before it is saved."
+              : "Review class sessions in the selected timetable version"}</p>
           </div>
-          <select
-            className="module-search"
-            value={day}
-            onChange={e => setDay(e.target.value)}
-          >
-            <option>All days</option>
-            {days.map(d => <option key={d}>{d}</option>)}
-          </select>
+          <div className="module-row-actions tt-toolbar-actions">
+            <div className="module-tabs" role="group" aria-label="Layout">
+              <button className={layout === "list" ? "active" : ""} onClick={() => chooseLayout("list")}>List</button>
+              <button className={layout === "grid" ? "active" : ""} onClick={() => chooseLayout("grid")}>Grid</button>
+            </div>
+            {layout === "list" && (
+              <select
+                className="module-search"
+                value={day}
+                onChange={e => setDay(e.target.value)}
+              >
+                <option>All days</option>
+                {days.map(d => <option key={d}>{d}</option>)}
+              </select>
+            )}
+          </div>
         </div>
 
         {notice && <div className="module-notice">{notice}</div>}
@@ -1236,6 +1387,8 @@ export function TimetablePage() {
 
         {loading || versionLoading ? (
           <div className="module-loading">Loading timetable...</div>
+        ) : layout === "grid" && items.length ? (
+          <WeekGrid items={items} sections={sections} editable={canEdit && !isLegacy} busyId={movingId} onMove={moveEntry} />
         ) : filtered.length ? (
           <div className="module-table-wrap">
             <table className="module-table">
