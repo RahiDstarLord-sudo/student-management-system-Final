@@ -2,6 +2,46 @@
 const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 
+// Records that tie a semester to its department (columns checked against the schema). A semester that any of these use
+// cannot move to another department, or courses and sections would point across departments.
+const SEMESTER_REFERENCES = [
+  ["sections", "semester_id"],
+  ["courses", "semester_id"],
+  ["student_enrollments", "semester_id"],
+  ["course_selections", "semester_id"],
+  ["teacher_courses", "semester_id"],
+  ["examinations", "semester_id"],
+  ["course_selection_requests", "semester_id"],
+  ["timetable_versions", "semester_id"],
+  ["fee_invoices", "semester_id"],
+];
+
+function findReference(semesterId, references, callback) {
+  let index = 0;
+  const next = () => {
+    if (index >= references.length) return callback(null, false);
+    const [table, column] = references[index++];
+    db.query(`SELECT id FROM ${table} WHERE ${column} = ? LIMIT 1`, [semesterId], (err, rows) => {
+      if (err) return callback(err);
+      if (rows.length) return callback(null, true);
+      next();
+    });
+  };
+  next();
+}
+
+// An active semester needs an active department.
+function checkDepartment(departmentId, semesterStatus, callback) {
+  db.query("SELECT id, status FROM departments WHERE id = ?", [departmentId], (err, rows) => {
+    if (err) return callback(err);
+    if (!rows.length) return callback(null, "Referenced department does not exist");
+    if (semesterStatus === "Active" && rows[0].status !== "Active") {
+      return callback(null, "Select an active department for an active semester");
+    }
+    return callback(null, null);
+  });
+}
+
 function getAllSemesters(req, res) {
   const { department_id } = req.query;
 
@@ -14,9 +54,13 @@ function getAllSemesters(req, res) {
   `;
   const params = [];
 
-  if (department_id) {
+  if (department_id !== undefined && department_id !== "") {
+    const departmentId = Number(department_id);
+    if (!Number.isSafeInteger(departmentId) || departmentId <= 0) {
+      return res.status(400).json({ error: "department_id must be a positive integer" });
+    }
     sql += " WHERE s.department_id = ?";
-    params.push(Number(department_id));
+    params.push(departmentId);
   }
 
   sql += " ORDER BY s.department_id ASC, s.semester_number ASC";
@@ -48,6 +92,13 @@ function createSemester(req, res) {
   const normalizedStatus = status === "Inactive" ? "Inactive" : "Active";
   const normalizedDescription = description ? String(description).trim() : null;
 
+  checkDepartment(deptId, normalizedStatus, (departmentErr, departmentMessage) => {
+  if (departmentErr) {
+    console.error("Failed to check semester department:", departmentErr);
+    return res.status(500).json({ error: "Could not create semester" });
+  }
+  if (departmentMessage) return res.status(400).json({ error: departmentMessage });
+
   db.query(
     `INSERT INTO semesters (department_id, semester_number, semester_name, description, status)
      VALUES (?, ?, ?, ?, ?)`,
@@ -55,6 +106,9 @@ function createSemester(req, res) {
     (err, result) => {
       if (err) {
         console.error("Failed to create semester:", err);
+        if (err.code === "ER_DUP_ENTRY") {
+          return res.status(409).json({ error: "This department already has that semester number" });
+        }
         if (err.code === "ER_NO_REFERENCED_ROW_2") {
           return res.status(400).json({ error: "Referenced department does not exist" });
         }
@@ -84,6 +138,7 @@ function createSemester(req, res) {
       });
     }
   );
+  });
 }
 
 
@@ -168,6 +223,7 @@ function updateSemester(req, res) {
         );
       };
 
+      const checkDeactivation = () => {
       if (current.status !== "Inactive" && normalizedStatus === "Inactive") {
         const dependencies = [
           ["sections", "semester_id"],
@@ -175,8 +231,8 @@ function updateSemester(req, res) {
           ["course_selections", "semester_id"],
           ["teacher_courses", "semester_id"],
           ["examinations", "semester_id"],
+          // timetable_entries has no semester_id; entries belong to a timetable version, checked above.
           ["timetable_versions", "semester_id"],
-          ["timetable_entries", "semester_id"],
         ];
 
         let index = 0;
@@ -208,6 +264,29 @@ function updateSemester(req, res) {
       }
 
       return update();
+      };
+
+      return checkDepartment(deptId, normalizedStatus, (departmentErr, departmentMessage) => {
+        if (departmentErr) {
+          console.error("Failed to check semester department:", departmentErr);
+          return res.status(500).json({ error: "Could not verify the semester department; no changes were made" });
+        }
+        if (departmentMessage) return res.status(400).json({ error: departmentMessage });
+        if (deptId === Number(current.department_id)) return checkDeactivation();
+
+        return findReference(id, SEMESTER_REFERENCES, (referenceErr, used) => {
+          if (referenceErr) {
+            console.error("Semester reference check failed:", referenceErr);
+            return res.status(500).json({ error: "Could not verify semester dependencies; no changes were made" });
+          }
+          if (used) {
+            return res.status(409).json({
+              error: "This semester is already used by courses, sections or other academic records, so it cannot move to another department.",
+            });
+          }
+          return checkDeactivation();
+        });
+      });
     }
   );
 }

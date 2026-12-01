@@ -221,6 +221,47 @@ const DEACTIVATION_DEPENDENCIES = {
   ],
 };
 
+// A record that already has dependent records keeps its parent: moving it would leave
+// those records pointing across departments (for example a section whose semester
+// belongs to another department than its batch's program).
+const SECTION_USES = [
+  ["student_enrollments", "section_id"],
+  ["teacher_courses", "section_id"],
+  ["timetable_entries", "section_id"],
+];
+const REPARENT_GUARDS = {
+  programs: [
+    { field: "department_id", uses: [["batches", "program_id"]], message: "This program already has batches, so it cannot move to another department." },
+  ],
+  batches: [
+    { field: "program_id", uses: [["sections", "batch_id"]], message: "This batch already has sections, so it cannot move to another program." },
+  ],
+  sections: [
+    { field: "batch_id", uses: SECTION_USES, message: "This section is already used by enrollments, teacher assignments or timetable entries, so its batch cannot change." },
+    { field: "semester_id", uses: SECTION_USES, message: "This section is already used by enrollments, teacher assignments or timetable entries, so its semester cannot change." },
+  ],
+};
+
+function checkReparent(table, id, current, values, callback) {
+  const checks = [];
+  for (const guard of REPARENT_GUARDS[table] || []) {
+    if (!Object.prototype.hasOwnProperty.call(values, guard.field)) continue;
+    if (String(values[guard.field]) === String(current[guard.field])) continue;
+    for (const [useTable, column] of guard.uses) checks.push({ useTable, column, message: guard.message });
+  }
+  let index = 0;
+  function next() {
+    if (index >= checks.length) return callback(null, null);
+    const check = checks[index++];
+    db.query(`SELECT id FROM ${check.useTable} WHERE ${check.column} = ? LIMIT 1`, [id], (err, rows) => {
+      if (err) return callback(err);
+      if (rows.length) return callback(null, check.message);
+      next();
+    });
+  }
+  next();
+}
+
 function checkDeactivationDependencies(table, id, callback) {
   const checks = DEACTIVATION_DEPENDENCIES[table] || [];
   let index = 0;
@@ -309,6 +350,10 @@ function createResourceController(table) {
 
       const mergedValues = { ...currentRows[0], ...values };
 
+      return checkReparent(table, id, currentRows[0], values, (reparentErr, reparentMessage) => {
+      if (reparentErr) return handleDbError(res, reparentErr, "validate");
+      if (reparentMessage) return res.status(409).json({ error: reparentMessage });
+
       if (mergedValues.status === "Inactive" && currentRows[0].status !== "Inactive") {
         return checkDeactivationDependencies(table, id, (dependencyErr, dependencyMessage) => {
           if (dependencyErr) return handleDbError(res, dependencyErr, "validate deactivation");
@@ -318,6 +363,7 @@ function createResourceController(table) {
       }
 
       continueUpdate();
+      });
 
       function continueUpdate() {
       validateRelations(table, mergedValues, (validationError) => {

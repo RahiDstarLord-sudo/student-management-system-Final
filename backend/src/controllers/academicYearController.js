@@ -3,11 +3,23 @@ const { writeAuditLog } = require("../utils/auditLogger");
 
 const VALID_STATUSES = ["Active", "Inactive"];
 
+// DATE columns are returned as plain YYYY-MM-DD text. A JavaScript Date would be
+// serialised in UTC, which shifts the day for time zones east of UTC (Asia/Dhaka).
+const YEAR_COLUMNS =
+  "id, year_name, DATE_FORMAT(start_date, '%Y-%m-%d') AS start_date, DATE_FORMAT(end_date, '%Y-%m-%d') AS end_date, status";
+
+function isCalendarDate(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 function getAcademicYears(req, res) {
   db.query(
-    `SELECT id, year_name, start_date, end_date, status, created_at, updated_at
+    `SELECT ${YEAR_COLUMNS}, created_at, updated_at
      FROM academic_years
-     ORDER BY start_date DESC, id DESC`,
+     ORDER BY academic_years.start_date DESC, id DESC`,
     (err, rows) => {
       if (err) {
         console.error("Failed to fetch academic years:", err);
@@ -30,6 +42,10 @@ function createAcademicYear(req, res) {
     return res.status(400).json({
       error: "year_name, start_date, and end_date are required",
     });
+  }
+
+  if (!isCalendarDate(normalizedStartDate) || !isCalendarDate(normalizedEndDate)) {
+    return res.status(400).json({ error: "start_date and end_date must be valid dates (YYYY-MM-DD)" });
   }
 
   if (normalizedEndDate < normalizedStartDate) {
@@ -83,8 +99,8 @@ function checkAcademicYearDependencies(id, callback) {
     ["course_selections", "academic_year_id"],
     ["teacher_courses", "academic_year_id"],
     ["examinations", "academic_year_id"],
+    // timetable_entries has no academic_year_id; entries belong to a timetable version, checked above.
     ["timetable_versions", "academic_year_id"],
-    ["timetable_entries", "academic_year_id"],
     ["academic_calendar_events", "academic_year_id"],
   ];
 
@@ -116,7 +132,7 @@ function updateAcademicYear(req, res) {
   }
 
   db.query(
-    "SELECT id, year_name, start_date, end_date, status FROM academic_years WHERE id = ?",
+    `SELECT ${YEAR_COLUMNS} FROM academic_years WHERE id = ?`,
     [id],
     (findErr, rows) => {
       if (findErr) {
@@ -140,6 +156,10 @@ function updateAcademicYear(req, res) {
         return res.status(400).json({
           error: "Valid year_name, start_date, end_date, and status (Active/Inactive) are required",
         });
+      }
+
+      if (!isCalendarDate(nextStartDate) || !isCalendarDate(nextEndDate)) {
+        return res.status(400).json({ error: "start_date and end_date must be valid dates (YYYY-MM-DD)" });
       }
 
       if (nextEndDate < nextStartDate) {

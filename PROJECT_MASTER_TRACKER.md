@@ -1,7 +1,7 @@
 ﻿# GREENFIELD COLLEGE — PROJECT MASTER TRACKER
 
 Last updated: 2026-11-30
-Status: ACTIVE DEVELOPMENT — main at d43110c (Phase 13 Block AN pushed to origin/main); unreviewed redesign kept on local branch wip/premium-redesign (b1b6863), not merged
+Status: ACTIVE DEVELOPMENT — main after 6888355 + Phase 2 completion (Block AP); unreviewed redesign kept on local branch wip/premium-redesign (b1b6863), not merged
 Source of truth: Current source code + observed test output + verified database state.
 
 ## 1. Project Overview
@@ -25,7 +25,7 @@ Source of truth: Current source code + observed test output + verified database 
 | Migrations | backend/database/migrations |
 | Development OS | Windows / PowerShell |
 | Git branch | main |
-| Last confirmed HEAD | 5478282 (main, pushed to origin/main) |
+| Last confirmed HEAD | 6888355 before the Phase 2 completion commit (main, origin/main) |
 | Remote | origin/main (github.com/RahiDstarLord-sudo/student-management-system-Final) |
 
 Architecture: React SPA -> Express REST API -> MySQL/MariaDB.
@@ -59,11 +59,11 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | AUTH-03 | JWT/session validation | Implemented | N/A | Existing session table | Middleware tested | PASS | VERIFIED COMPLETE (middleware scope only) |
 | AUTH-04 | Password change | Implemented | Implemented | Existing users | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | AUTH-05 | Role and permission enforcement | Implemented | Role-based UI exists | Roles/permissions migrations | Partial | Middleware tests PASS | IMPLEMENTED — NOT TESTED |
-| ACAD-01 | Academic structure CRUD | Verified in sandbox | Implemented | Migration 002/018 | Sandbox HTTP 39/39 (work log P) | departmentCreate, integrityCheck tests | TESTING (API verified in sandbox; UI and live data not yet) |
-| ACAD-02 | Department management | One create path (Academic Structure rules) | Present in app | Existing schema | Sandbox HTTP verified | departmentCreate.test.js | TESTING |
-| ACAD-03 | Semester management | Implemented | Present in app | Existing schema | Sandbox HTTP create verified | Not tested | IMPLEMENTED — NOT TESTED |
-| ACAD-04 | Academic year management | Implemented | Present in app | Existing schema | Sandbox HTTP create verified | Not tested | IMPLEMENTED — NOT TESTED |
-| ACAD-05 | Academic year / semester permissions | Implemented | N/A | Migration 019 | Not verified against live roles | Not tested | IMPLEMENTED — NOT TESTED |
+| ACAD-01 | Academic structure CRUD | Verified in sandbox; a program, batch or section in use keeps its parent | Browser-verified in sandbox (Chrome, Asia/Dhaka) | Migration 002/018 | Sandbox HTTP 67/67 incl. three roles; browser 11/12 | academicStructureRules (9), departmentCreate, integrityCheck | VERIFIED IN SANDBOX; LIVE DATA FIXED |
+| ACAD-02 | Department management | One create path; active faculty required | Faculty select offers active faculties only (browser) | Existing schema | Sandbox HTTP + browser | departmentCreate.test.js | VERIFIED IN SANDBOX; LIVE DATA FIXED |
+| ACAD-03 | Semester management | Duplicate number 409; active semester needs an active department; a semester in use cannot change department; deactivation fixed | Present in app | Existing schema | Sandbox HTTP | academicStructureRules.test.js | VERIFIED IN SANDBOX |
+| ACAD-04 | Academic year management | Dates returned as YYYY-MM-DD; calendar dates validated; update and deactivation fixed | Edit keeps dates in an Asia/Dhaka browser | Existing schema | Sandbox HTTP + browser | academicStructureRules.test.js | VERIFIED IN SANDBOX |
+| ACAD-05 | Academic year / semester permissions | Implemented | N/A | Migration 019 | Sandbox HTTP: teacher and student refused (403) on every manage route, allowed on semester and department lists; no token 401 | academicStructureRules + sandbox probe | VERIFIED IN SANDBOX |
 | STUD-01 | Student registration options | Verified in sandbox | Implemented | Existing academic data | Sandbox HTTP (work log Q) | Invalid input covered | TESTING |
 | STUD-02 | Registration verification | Verified in sandbox | Implemented | Activation codes | Sandbox HTTP: right code, wrong code, revoked ID | Invalid input covered | TESTING |
 | STUD-03 | Registration submission | Verified in sandbox | Implemented | Student/user/profile tables | Sandbox HTTP: submit, reused code, short password, course of another department | Invalid input covered | TESTING |
@@ -175,7 +175,7 @@ Live migration status (npm run db:migrate:status, 2026-11-29): 20 files, 20 reco
 
 ## 5. Incomplete Work Register
 
-Status note 2026-11-30 (Block AO): the list below was written at 98cc2ee and is partly outdated. Migration 028 (users.role limited to admin, student, teacher) is done (work log Q). The live academic data fix (backend/scripts/academicDataFix.js: 16 departments without an active faculty, 2 courses in another department's semester, 5 TEST-label records) is recorded as prepared, not applied; its current live state must be re-checked read-only (npm run db:check:academic) and any fix approved before P2/P3 work, per section 9.
+Resolved 2026-12-01 (Block AP): the live academic data fix was applied after APPLY; npm run db:check:academic reports 0 rows. Status note 2026-11-30 (Block AO): the list below was written at 98cc2ee and is partly outdated. Migration 028 (users.role limited to admin, student, teacher) is done (work log Q). The live academic data fix (backend/scripts/academicDataFix.js: 16 departments without an active faculty, 2 courses in another department's semester, 5 TEST-label records) is recorded as prepared, not applied; its current live state must be re-checked read-only (npm run db:check:academic) and any fix approved before P2/P3 work, per section 9.
 
 Refreshed 2026-11-29 against the master development plan (phases 1-15), at commit 98cc2ee plus the Phase 2 change.
 
@@ -296,14 +296,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 13, Block AO: tracker re-anchor and read-only live-state check (no code change, no migration).
+Phase 2 Academic Structure completed in Block AP (see the AP work log).
 
 LAST VERIFIED RESULT:
-- d43110c (Phase 13 Block AN) on origin/main: backend 221/221 tests, Vite production build passed, largest JS chunk 311.24 kB (reported 2026-11-29).
-- 2026-11-30: main working tree clean at d43110c; 9 unreviewed redesign files moved to local branch wip/premium-redesign (b1b6863).
+- Block AP: backend suite with academicStructureRules.test.js passed, production build passed, sandbox HTTP 67/67, sandbox browser 11/12; live academic data fix applied after APPLY (0 integrity rows).
+- wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Review read-only npm run db:migrate:status and npm run db:check:academic. If FOUND rows remain, decide on the prepared academic data fix (dry run first, apply only after explicit approval) before P2/P3 work. Then choose the next Phase 13 block: responsive layout check (needs an agreed browser verification method) or review of wip/premium-redesign as its own block.
+Phase 3 Student Admission and Registration (STUD-01 to STUD-04): verify end to end in the sandbox and close its gaps, one module per block.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -873,3 +873,22 @@ Tracker corrections: header commit, section 5 status note, section 11 execution 
 Observed, not changed: Phase 14 work (route authorization audit, session guard, audit coverage, input validation review) and Phase 15 work (deployment documentation, baseline schema, fresh-install, createAdmin) are recorded in work logs F to K. Still open there: deployment configuration review, browser verification of live flows, the responsive layout check, and the GPA rule for Midterm and Final (institutional decision).
 
 Next: see section 11.
+
+<!-- TRACKER-UPDATE-PHASE2-AP -->
+## Work Log — 2026-12-01 (Phase 2 completion, Block AP: academic structure rules, academic year dates; no migration)
+
+Sandbox: MariaDB 10.11 built with npm run db:migrate fresh-install plus migrations 025-032 (same 32 migrations as live), real API, Chrome headless with the Asia/Dhaka time zone. No live record was used.
+
+Defects found and fixed (backend only):
+- Academic years: dates were returned as JavaScript Dates, serialised in UTC. In Asia/Dhaka the page showed the previous day and every save from the edit form stored start and end one day earlier. Any update that left the dates out failed with "end_date must be on or after start_date". Dates are now returned as YYYY-MM-DD (DATE_FORMAT, as other modules already do) and must be real calendar dates.
+- Academic year and semester deactivation queried columns that do not exist (timetable_entries.academic_year_id, timetable_entries.semester_id), so deactivating an unused year or semester failed. Timetable entries are covered through timetable_versions.
+- Semesters: a duplicate semester number answered 500 (now 409); an active semester could be created in an inactive department (now 400); a semester used by courses, sections, enrollments, selections, assignments, examinations, timetables or fee invoices could move to another department (now 409); a malformed department filter answered 500 (now 400).
+- Programs with batches, batches with sections, and sections with enrollments, teacher assignments or timetable entries could change parent, leaving records across departments (now 409).
+
+Evidence: sandbox HTTP 67/67 after the fix (49/67 before), covering admin, teacher, student and no token. Browser 11/12: academic year dates shown and saved unchanged, section semesters limited to the batch's department, readable refusal when moving a program in use, inactive faculties not offered. The one browser failure is 59-64px horizontal overflow at 390px from the shared admin header (.topbar-right), on every admin page: Phase 13 responsive check. backend/tests/academicStructureRules.test.js: 9 tests, all fail on the previous code and pass now.
+
+Live database: live academic data fix applied after APPLY (0 integrity rows). Faculties FENG, FBUS, FAH, FSCI; 16 departments assigned; TE set Inactive; ENG-101 and EEE-201 given the CSE department of their semesters; five TEST records set Inactive (not deleted); every change has an audit_logs entry. The faculty grouping was confirmed by the user with APPLY and can be changed later in Academic Structure.
+
+Live academic year dates were printed read-only for review: dates that start on the last day of a month or end one day early may have been shifted by earlier saves from the edit form. Correct them in Academic Structure > Academic Years if so.
+
+Next: Phase 3 Student Admission and Registration.
