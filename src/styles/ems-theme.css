@@ -996,3 +996,73 @@ body.gf-ems .student-filters > input:not([type="checkbox"]):not([type="radio"]) 
   font: inherit;
 }
 body.gf-ems .student-filters > .form-hint { color: var(--gf-muted); }
+body.gf-ems input[aria-label="Review note"] {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--gf-line);
+  border-radius: 9px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+body.gf-ems .module-text-button,
+body.gf-ems .module-text-button.danger {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  font-weight: 600;
+  color: var(--gf-leaf-2);
+}
+body.gf-ems .module-text-button.danger { color: var(--gf-brick); }
+
+/* Teacher portal: Messages and Leave panels (plain forms) */
+body.gf-ems :is(#teacher-messages, #teacher-leave) form label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-ink);
+}
+body.gf-ems :is(#teacher-messages, #teacher-leave) form :is(input, select, textarea) {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--gf-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--gf-ink);
+  font: inherit;
+  font-weight: 400;
+}
+body.gf-ems :is(#teacher-messages, #teacher-leave) form textarea { min-height: 96px; resize: vertical; }
+body.gf-ems :is(#teacher-messages, #teacher-leave) form :is(input, select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--gf-leaf);
+  box-shadow: var(--gf-focus);
+}
+body.gf-ems :is(#teacher-messages, #teacher-leave) form > button[type="submit"],
+body.gf-ems #teacher-messages form span > button[type="submit"] {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--gf-leaf);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+body.gf-ems :is(#teacher-messages, #teacher-leave) form > button[type="submit"]:disabled { opacity: 0.55; cursor: not-allowed; }
+body.gf-ems #teacher-messages > div > button[type="button"],
+body.gf-ems #teacher-messages li button[type="button"],
+body.gf-ems #teacher-leave td button[type="button"] {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--gf-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--gf-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+body.gf-ems #teacher-messages li { border-bottom-color: var(--gf-line) !important; }

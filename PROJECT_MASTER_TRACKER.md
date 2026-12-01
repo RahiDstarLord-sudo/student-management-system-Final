@@ -83,15 +83,15 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after submission and publication; assigned teacher only) | Teacher marks panel (browser, sandbox) | Existing schema | Sandbox HTTP 49/49 (Block AW) | resultsRules.test.js | VERIFIED IN SANDBOX |
 | EXAM-04 | Result calculation/publication | Course mark = Midterm 40% + Final 60% (decided 2026-12-01); one result per course; GPA only after the Final | Student Results: one row per course, Final pending shown outside GPA, GPA -- when nothing counts | Migrations 014, 030 | Sandbox HTTP 49/49 + browser (Block AW) | publishedResults.test.js (11), resultApproval.test.js | VERIFIED IN SANDBOX |
 | FEE-01 | Fee/invoice management | Implemented (categories, invoices, two-decimal amounts, no future payments, receipts, semester fees, waivers/discounts/refunds, report; admin only) | Fees & Payments, Fee Reports, student Fees tab | Migrations 008, 022, 031 | Sandbox HTTP 70/70 + browser (Block AY) | feeRules.test.js, feeInvoiceCancel.test.js, feeTotals.test.js | VERIFIED IN SANDBOX |
-| LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification | Unit + sandbox HTTP (21 checks) | VERIFIED IN SANDBOX |
+| LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification; admin page fixed in Block AZ (it went blank when a request existed) | Unit + sandbox HTTP 70/70 (Block AZ) + browser | VERIFIED IN SANDBOX |
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
 | DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
 | DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
 | UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; StudentPortal encoding completed in Block AR (navigation icons, Taka sign) | No schema change | Route-level dynamic imports and readable Unicode labels; student portal checked in Chrome (sandbox) | frontendEncoding.test.js + backend suite + production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-03 | Campus Forest visual theme | Implemented (Block AX): forest sidebar, mist background, leaf actions, marigold for pending items, Bricolage Grotesque headings and Inter body text, split login page, sentence-case table headers, one heading per page | Admin, teacher and student portals at 1440px and 390px (sandbox, Chrome) | No schema change | src/styles/ems-theme.css scoped to body.gf-ems (remove the line in src/main.jsx to switch it off); self-hosted fonts from @fontsource-variable | Backend suite 250/250 + production build + screenshots | VERIFIED IN SANDBOX |
-| NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
-| MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
+| NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience (active accounts only), archive; per-user notifications with read state | Unit + sandbox HTTP 70/70 (Block AZ) + browser | VERIFIED IN SANDBOX |
+| MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast (active accounts only since Block AZ) or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP 70/70 (Block AZ) + browser | VERIFIED IN SANDBOX |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Sandbox HTTP 34/34 + browser 6/6 (Block AU) | timetableRules, timetableDraftsAndDates tests | VERIFIED IN SANDBOX |
 | TIME-02 | Transactional writes | Implemented in controller | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-03 | Teacher conflict prevention | Implemented (also across published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
@@ -301,14 +301,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 10 Fees verified and corrected in Block AY (see the AY work log).
+Phase 11 Leave, announcements, notifications and messages verified and corrected in Block AZ (see the AZ work log).
 
 LAST VERIFIED RESULT:
-- Block AY: backend suite 254/254 (database unreachable), production build passed, sandbox HTTP 70/70, admin Fees & Payments and student Fees checked in the browser.
+- Block AZ: backend suite 258/258 (database unreachable), production build passed, sandbox HTTP 70/70, admin Leave Requests, Messages and Announcements, student Leave and Messages, and the teacher portal checked in the browser.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 11 Leave, notifications and messages: verify end to end in the sandbox (LEAVE, NOTIF, MSG rows).
+Phase 12 Dashboards and reporting: verify the admin, teacher and student dashboards and the reports against the sandbox data.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -1024,3 +1024,17 @@ Tests: feeTotals.test.js (4); frontendEncoding.test.js follows the new taka help
 Open (section 5): refund and credit policy, invoices for inactive students and past due dates.
 
 Next: Phase 11 leave, notifications and messages.
+
+<!-- TRACKER-UPDATE-PHASE11-AZ -->
+## Work Log — 2026-12-01 (Phase 11, Block AZ: leave page crash, message broadcast audience, teacher panels; no migration)
+
+Sandbox end to end (70/70 HTTP): student leave (type, impossible date, end before start and empty reason refused; overlap 409; another student may take the same dates; no cancelling another's request; teacher and student cannot decide; rejection needs a reason; approval audited and notified with the note; a decided request cannot be decided again or cancelled; cancelled requests stay in history and free the dates); teacher leave (own route only, overlap 409, rejection notified); announcements (teacher and student cannot manage; bad audience and past expiry refused; drafts hidden; publishing notifies every active student only; published audience cannot change; archived hidden and not editable); notifications (only the owner can mark read; read all); messages (role checks, inactive person cannot be chosen, reply and read only by the recipient, read messages cannot be withdrawn, unread can); teacher messages (own class only, replies reach the teacher).
+
+Defects found and fixed:
+- The admin Leave Requests page called leaveDays() and leaveDate(), which were never defined, so the page went blank as soon as one leave request existed (present since the initial commit). Both helpers are now in src/App.jsx; dates are shown as given (Dec 10, 2026), days count both ends.
+- A message to all students or all teachers was stored for every account of that role, including suspended and pending ones (sandbox: 46 recipients where 38 accounts were active; 8 messages to suspended accounts). It now goes to active accounts only, like announcements and teacher messages.
+- The teacher portal Messages and Leave panels were unstyled browser forms; they now follow the Campus Forest theme, as do the review note field on Leave Requests and the Withdraw and Reply text buttons.
+
+Tests: leaveRequestsPage.test.js (3); messaging.test.js adds the broadcast audience rule. No stored leave, notice, notification or message was changed.
+
+Next: Phase 12 dashboards and reporting.

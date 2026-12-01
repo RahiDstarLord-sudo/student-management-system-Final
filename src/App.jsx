@@ -1717,6 +1717,21 @@ function CourseManagementPage() {
    08. LEAVE REQUESTS MANAGEMENT
 ========================================================= */
 
+// Calendar days in a leave request, both ends included (2026-12-10 to 2026-12-11 is 2 days).
+function leaveDays(fromIso, toIso) {
+  const a = Date.UTC(...String(fromIso).split("-").map((v, i) => Number(v) - (i === 1 ? 1 : 0)));
+  const b = Date.UTC(...String(toIso).split("-").map((v, i) => Number(v) - (i === 1 ? 1 : 0)));
+  const days = Math.round((b - a) / 86400000) + 1;
+  return Number.isFinite(days) && days > 0 ? days : 1;
+}
+
+// A leave date as "Dec 10, 2026" (dates come from the API as YYYY-MM-DD; shown as given, no time zone shift).
+function leaveDate(iso) {
+  const [y, m, d] = String(iso || "").split("-").map(Number);
+  if (!y || !m || !d) return iso || "";
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric", timeZone: "UTC" });
+}
+
 function LeaveRequestsPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);

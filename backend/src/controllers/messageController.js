@@ -119,12 +119,13 @@ function sendMessage(req, res) {
   }
 
   // The system has exactly three roles; "staff" messages go to teacher accounts.
+  // Like announcements, a message to everyone reaches active accounts only (not pending or suspended).
   const userRole = recipient_role === "all_students" || recipient_role === "student" ? "student" : "teacher";
   const role = roleLabel(userRole);
 
   const lookup = single
     ? ["SELECT id FROM users WHERE id=? AND role=? AND status='active' AND id<>?", [recipientUserId, userRole, req.user.id]]
-    : ["SELECT id FROM users WHERE role=? AND id<>?", [userRole, req.user.id]];
+    : ["SELECT id FROM users WHERE role=? AND status='active' AND id<>? AND (role<>'student' OR student_id IS NOT NULL)", [userRole, req.user.id]];
 
   db.query(lookup[0], lookup[1], (findErr, recipients) => {
     if (findErr) {

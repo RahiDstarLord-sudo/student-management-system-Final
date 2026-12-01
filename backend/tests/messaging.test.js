@@ -113,3 +113,20 @@ test("a message the recipient has read is kept; replies and sent messages show i
     assert.equal(res.body[0].is_sent, true);
   });
 });
+
+test("a message to all students or all teachers reaches active accounts only", () => {
+  for (const audience of ["all_students", "staff"]) {
+    withDb((sql, p, cb) => {
+      if (/^SELECT id FROM users/.test(sql)) return cb(null, [{ id: 9 }, { id: 10 }]);
+      cb(null, { insertId: 1, affectedRows: 2 });
+    }, (calls) => {
+      const res = createRes();
+      sendMessage(admin({ recipient_role: audience, subject: "Closed", body: "Campus closed tomorrow." }), res);
+      assert.equal(res.statusCode, 201);
+      const lookup = calls.find((c) => /^SELECT id FROM users/.test(c.sql));
+      assert.match(lookup.sql, /status='active'/);
+      assert.match(lookup.sql, /role<>'student' OR student_id IS NOT NULL/);
+      assert.deepEqual(lookup.params, [audience === "staff" ? "teacher" : "student", 1]);
+    });
+  }
+});
