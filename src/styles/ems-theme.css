@@ -1360,3 +1360,22 @@ body.gf-ems .tt-grid-hint { margin: 10px 0 0; font-size: 12px; color: var(--gf-m
 /* Block BO: automatic routine rules list */
 body.gf-ems .tt-rules { margin: 0; padding: 12px 14px 12px 30px; border-radius: var(--gf-r-sm); background: var(--gf-mist); display: grid; gap: 5px; }
 body.gf-ems .tt-rules li { font-size: 13px; color: var(--gf-text); line-height: 1.45; }
+
+/* Block BP (Phase 13 responsive review): readable minimum sizes and no side scroll */
+body.gf-ems .brand span, body.gf-ems .institution span:not(.institution-arrow) { font-size: 11px; }
+body.gf-ems .help-box button { font-size: 12px; }
+body.gf-ems main .metric-card p { font-size: 12px; }
+body.gf-ems .teacher-brand span { font-size: 11px; }
+body.gf-ems .teacher-stat-grid span { font-size: 12px; }
+body.gf-ems .teacher-panel-heading p { font-size: 12px; }
+body.gf-ems .teacher-course-code { font-size: 12px; }
+body.gf-ems .teacher-day-group h3 { font-size: 12px; }
+body.gf-ems .teacher-task-status { font-size: 12px !important; }
+body.gf-ems .sp-class-meta span, body.gf-ems .sp-legend span, body.gf-ems .sp-cal-head { font-size: 12px; }
+body.gf-ems .sp-table th { font-size: 12px; }
+body.gf-ems .help-box span, body.gf-ems .admin-details span { font-size: 11px; }
+@media (max-width: 760px) {
+  body.gf-ems .module-intro .module-row-actions { flex-wrap: wrap; }
+  body.gf-ems .module-intro > div { min-width: 0; max-width: 100%; }
+  body.gf-ems .sp-table { display: block; min-width: 0; max-width: 100%; overflow-x: auto; }
+}

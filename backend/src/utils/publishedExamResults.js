@@ -11,6 +11,11 @@ const { gradeForPercentage } = require("./gradeScale");
 // - A course enters GPA/CGPA only when both its Midterm and its Final (or Supplementary) are
 //   published; until then it is shown as "Final pending" or "Midterm result missing".
 // - A student recorded Absent in a published examination scores 0 in it.
+// Decided 2026-12-02 (Block BP, Claude's default, to confirm):
+// - A student marked Exempted from an examination is not scored on it: the other parts are
+//   weighted up (an Exempted Midterm lets the Final carry its weight), so the course can enter GPA.
+//   An Exempted Final never puts the course in GPA.
+// - Several published Quizzes of one course are averaged (by percentage), not only the latest.
 const COURSE_WEIGHTS = { Quiz: 0.1, Midterm: 0.3, Final: 0.5, Practical: 0.1 };
 const COURSE_PARTS = ["Quiz", "Midterm", "Final", "Practical"];
 
@@ -27,18 +32,20 @@ const RESULT_SQL = `
   WHERE er.student_id = ? AND e.status <> 'Cancelled'
   ORDER BY e.start_date ASC, c.course_code ASC`;
 
-// A student recorded Absent in a published examination scores 0 in that examination.
+// A student recorded Absent in a published examination scores 0 in that examination; one marked
+// Exempted is not scored on it.
 const ABSENT_SQL = `
   SELECT c.id AS course_id, c.course_code, c.course_name, c.credits, 0 AS marks, ec.max_marks, ec.pass_marks,
          e.name AS exam_name, e.exam_type, e.academic_year_id, DATE_FORMAT(e.start_date, '%Y-%m-%d') AS start_date,
-         COALESCE(sem.semester_name, e.academic_year, 'Examination') AS semester, 1 AS absent
+         COALESCE(sem.semester_name, e.academic_year, 'Examination') AS semester,
+         (ep.status = 'Absent') AS absent, (ep.status = 'Exempted') AS exempted
   FROM exam_participations ep
   INNER JOIN exam_courses ec ON ec.id = ep.exam_course_id
   INNER JOIN examinations e ON e.id = ec.examination_id
   INNER JOIN exam_result_publications p ON p.examination_id = e.id AND p.is_published = 1
   INNER JOIN courses c ON c.id = ec.course_id
   LEFT JOIN semesters sem ON sem.id = e.semester_id
-  WHERE ep.student_id = ? AND ep.status = 'Absent' AND e.status <> 'Cancelled'
+  WHERE ep.student_id = ? AND ep.status IN ('Absent', 'Exempted') AND e.status <> 'Cancelled'
     AND NOT EXISTS (SELECT 1 FROM exam_results er WHERE er.exam_course_id = ec.id AND er.student_id = ep.student_id)`;
 
 function percentageOf(marks, max) {
@@ -88,15 +95,34 @@ function combineCourseResults(rows) {
       continue;
     }
     const key = `${row.course_id}|${row.academic_year_id}|${item.semester}`;
-    const group = groups.get(key) || {};
-    group[type] = item; // rows are ordered by date: the latest examination of a type wins
+    const group = groups.get(key) || { exempted: {}, quizzes: [] };
+    if (Number(row.exempted)) {
+      group.exempted[type] = item; // not scored; the other parts carry its weight
+    } else if (type === "Quiz") {
+      group.quizzes.push(item);
+    } else {
+      group[type] = item; // rows are ordered by date: the latest examination of a type wins
+    }
     groups.set(key, group);
   }
 
   const courses = [];
   for (const group of groups.values()) {
+    if (group.quizzes.length) {
+      // Several Quizzes: their percentages (and pass percentages) are averaged.
+      const n = group.quizzes.length;
+      const last = group.quizzes[n - 1];
+      const percentage = group.quizzes.reduce((sum, q) => sum + q.percentage, 0) / n;
+      group.Quiz = {
+        ...last,
+        exam_name: n > 1 ? `${n} Quizzes (average)` : last.exam_name,
+        percentage: round2(percentage),
+        pass_percentage: group.quizzes.reduce((sum, q) => sum + q.pass_percentage, 0) / n,
+      };
+    }
     const parts = { Quiz: group.Quiz, Midterm: group.Midterm, Final: group.Supplementary || group.Final, Practical: group.Practical };
-    const base = parts.Final || parts.Midterm || parts.Quiz || parts.Practical;
+    const exemptedParts = Object.keys(group.exempted);
+    const base = parts.Final || parts.Midterm || parts.Quiz || parts.Practical || group.exempted[exemptedParts[0]];
     const common = {
       course_code: base.course_code, course_name: base.course_name, semester: base.semester, credit: base.credit,
       quiz_percentage: parts.Quiz ? parts.Quiz.percentage : null,
@@ -106,7 +132,7 @@ function combineCourseResults(rows) {
       supplementary: Boolean(group.Supplementary),
     };
 
-    if (parts.Midterm && parts.Final) {
+    if ((parts.Midterm || group.exempted.Midterm) && parts.Final) {
       const present = COURSE_PARTS.filter((name) => parts[name]);
       const total = present.reduce((sum, name) => sum + COURSE_WEIGHTS[name], 0);
       let percentage = 0, passPercentage = 0;
@@ -118,7 +144,7 @@ function combineCourseResults(rows) {
       const grade = gradeForPercentage(percentage);
       const label = present
         .map((name) => `${name === "Final" && group.Supplementary ? "Supplementary" : name} ${pct((COURSE_WEIGHTS[name] / total) * 100)}`)
-        .join(" + ");
+        .join(" + ") + (exemptedParts.length ? ` (${exemptedParts.join(", ")} exempted)` : "");
       courses.push({
         ...common,
         exam_name: label,

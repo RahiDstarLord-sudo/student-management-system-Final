@@ -2456,7 +2456,7 @@ function FeeManagementPage({ students }) {
           </label>
           <label className="fee-field">
             <span>Due date</span>
-            <input name="dueDate" type="date" value={form.dueDate} onChange={updateInvoiceField} required />
+            <input name="dueDate" type="date" min={(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })()} value={form.dueDate} onChange={updateInvoiceField} required />
           </label>
           <label className="fee-field fee-field-full">
             <span>Notes (optional)</span>

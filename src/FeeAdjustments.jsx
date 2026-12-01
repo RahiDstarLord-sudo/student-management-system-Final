@@ -73,7 +73,7 @@ export function SemesterFeeForm({ feeTypes, onCreated }) {
         </label>
         <label className="fee-field"><span>Fee description</span><input required maxLength={180} value={form.title} onChange={set("title")} placeholder="e.g. Semester 1 tuition" /></label>
         <label className="fee-field"><span>Amount (BDT)</span><input required type="number" min="0.01" step="0.01" value={form.amount} onChange={set("amount")} /></label>
-        <label className="fee-field"><span>Due date</span><input required type="date" value={form.dueDate} onChange={set("dueDate")} /></label>
+        <label className="fee-field"><span>Due date</span><input required type="date" min={(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })()} value={form.dueDate} onChange={set("dueDate")} /></label>
         <div className="fee-form-actions"><button className="button button-primary" type="submit" disabled={busy}>{busy ? "Creating..." : "Create semester invoices"}</button></div>
       </form>
     </section>

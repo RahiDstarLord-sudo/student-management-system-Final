@@ -108,6 +108,10 @@ async function createSemesterFees(req, res) {
       !title || title.length > 180 || !validMoney(amount) || !isRealDate(dueDate)) {
     return res.status(400).json({ error: "Provide the academic year, semester, a description, an amount with at most two decimals and a due date" });
   }
+  // Decided 2026-12-02 (Block BP, Claude's default): a new invoice cannot be due in the past.
+  if (dueDate < localToday()) {
+    return res.status(400).json({ error: "The due date cannot be in the past" });
+  }
   let conn;
   let inTransaction = false;
   try {
@@ -522,9 +526,14 @@ function createFee(req, res) {
       error: "Provide a student, description, valid amount and due date",
     });
   }
+  // Decided 2026-12-02 (Block BP, Claude's default): a new invoice cannot be due in the past, and
+  // only an active student is invoiced (as the semester fee already does).
+  if (dueDate < localToday()) {
+    return res.status(400).json({ error: "The due date cannot be in the past" });
+  }
 
   db.query(
-    "SELECT student_id FROM students WHERE student_id = ?",
+    "SELECT student_id, status FROM students WHERE student_id = ?",
     [studentId],
     (studentErr, students) => {
       if (studentErr) {
@@ -534,6 +543,9 @@ function createFee(req, res) {
 
       if (!students.length) {
         return res.status(404).json({ error: "Student not found" });
+      }
+      if (String(students[0].status || "").toLowerCase() !== "active") {
+        return res.status(409).json({ error: "Invoices can only be raised for an active student" });
       }
 
       db.query(
