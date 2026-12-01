@@ -165,7 +165,7 @@ test("publishing checks every teacher's weekly load", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "src", "controllers", "timetableVersionController.js"), "utf8");
   assert.match(src, /findWorkloadPublishConflicts\(connection, versionId\)/);
   const entry = fs.readFileSync(path.join(__dirname, "..", "src", "controllers", "timetableController.js"), "utf8");
-  assert.equal((entry.match(/findWorkloadConflict\(connection/g) || []).length, 2, "create and update");
+  assert.equal((entry.match(/findWorkloadConflict\(connection/g) || []).length, 3, "create, update and bulk add");
 });
 
 // ---------- One academic year per timetable (Block BI) ----------

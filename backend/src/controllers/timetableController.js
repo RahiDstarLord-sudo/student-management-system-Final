@@ -884,7 +884,121 @@ async function deleteTimetable(req, res) {
     }
   }
 }
+// Bulk add: one class on several days of a Draft in one step (Block BM). Every day gets the
+// same checks as a single entry (createTimetable), in one transaction under the timetable lock:
+// if any day fails nothing is saved and the answer names the day. Days added earlier in the same
+// request count in the checks of the later ones (same teacher, room or section twice).
+async function createTimetableBulk(req, res) {
+  const body = req.body || {};
+  const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const days = Array.isArray(body.days) ? Array.from(new Set(body.days.map(String))) : [];
+  if (days.length < 1 || days.length > 7 || days.some((d) => !DAYS.includes(d))) {
+    return res.status(400).json({ error: "Choose one to seven days." });
+  }
+  const checked = [];
+  for (const day of days) {
+    const v = validateTimetable({ ...body, day_of_week: day });
+    if (v.error) return res.status(400).json({ error: v.error });
+    checked.push(v);
+  }
+  if (checked[0].versionId === null) {
+    return res.status(400).json({ error: "Classes on several days are added to a Draft version." });
+  }
+
+  let connection;
+  let lockAcquired = false;
+  let transactionStarted = false;
+  try {
+    connection = await db.promise().getConnection();
+    await acquireTimetableWriteLock(connection);
+    lockAcquired = true;
+    await connection.beginTransaction();
+    transactionStarted = true;
+    const fail = async (status, payload) => {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(status).json(payload);
+    };
+
+    const [versions] = await connection.query(
+      `SELECT tv.id, tv.status, ay.year_name, s.semester_name
+       FROM timetable_versions tv
+       INNER JOIN academic_years ay ON ay.id = tv.academic_year_id
+       INNER JOIN semesters s ON s.id = tv.semester_id
+       WHERE tv.id = ? FOR UPDATE`,
+      [checked[0].versionId]
+    );
+    if (!versions.length) return fail(404, { error: "Timetable version not found." });
+    if (versions[0].status !== "draft") return fail(409, { error: "Entries can only be added to a draft version." });
+    if (String(versions[0].year_name).trim() !== checked[0].academicYear ||
+        String(versions[0].semester_name).trim() !== checked[0].semester) {
+      return fail(400, { error: "The timetable entry academic year and semester must match the selected version." });
+    }
+
+    const ids = [];
+    for (const v of checked) {
+      const label = `${v.day}: `;
+      const resourceError = await validateRoomAndSection(connection, v);
+      if (resourceError) return fail(400, { ...resourceError, error: label + resourceError.error, day: v.day });
+      const assignmentError = await validateEntryAssignment(connection, v);
+      if (assignmentError) return fail(assignmentError.status || 400, { error: label + assignmentError.error, day: v.day });
+      const conflict = await findTimetableConflict(connection, v);
+      if (conflict) return fail(409, { error: label + conflict.error, day: v.day });
+      const publishedConflict = await findPublishedResourceConflict(connection, v);
+      if (publishedConflict) return fail(409, { error: label + publishedConflict.error, conflict: `published_${publishedConflict.type}`, day: v.day });
+      const availabilityConflict = await findTeacherAvailabilityConflict(connection, v);
+      if (availabilityConflict) return fail(409, { error: label + availabilityConflict.error, conflict: availabilityConflict.type, day: v.day });
+      const workloadConflict = await findWorkloadConflict(connection, v);
+      if (workloadConflict) return fail(409, { error: label + workloadConflict.error, conflict: workloadConflict.type, hours: workloadConflict.hours, limit: workloadConflict.limit, day: v.day });
+
+      const [result] = await connection.query(
+        `INSERT INTO timetable_entries
+         (day_of_week, start_time, end_time, course_id, teacher_id,
+          room, room_id, section_id, semester, academic_year,
+          version_id, effective_from, effective_until, session_type, teacher_course_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [v.day, v.start, v.end, v.courseId, v.teacherId, v.room, v.roomId, v.sectionId, v.semester, v.academicYear,
+          v.versionId, v.effectiveFrom, v.effectiveUntil, v.sessionType, v.teacherCourseId ?? null]
+      );
+      ids.push(result.insertId);
+    }
+
+    await connection.commit();
+    transactionStarted = false;
+
+    checked.forEach((v, i) => writeAuditLog(req, {
+      action: "TIMETABLE_CREATED",
+      entityType: "timetable",
+      entityId: ids[i],
+      newValues: {
+        day_of_week: v.day, start_time: v.start, end_time: v.end, course_id: v.courseId, teacher_id: v.teacherId,
+        room: v.room, room_id: v.roomId, section_id: v.sectionId, semester: v.semester, academic_year: v.academicYear,
+        version_id: v.versionId, session_type: v.sessionType, bulk_days: days,
+      },
+    }));
+
+    return res.status(201).json({ success: true, created: ids.length, ids, days: checked.map((v) => v.day) });
+  } catch (error) {
+    if (transactionStarted && connection) {
+      try { await connection.rollback(); } catch (rollbackError) { console.error("Timetable bulk rollback failed:", rollbackError); }
+    }
+    console.error("Timetable bulk create failed:", error);
+    if (!res.headersSent) {
+      const busy = error.code === "TIMETABLE_LOCK_TIMEOUT";
+      res.status(busy ? 409 : 500).json({ error: busy ? error.message : "Could not add the classes" });
+    }
+  } finally {
+    if (connection) {
+      if (lockAcquired) {
+        try { await releaseTimetableWriteLock(connection); } catch (error) { console.error("Timetable lock release failed:", error); }
+      }
+      connection.release();
+    }
+  }
+}
+
 module.exports = {
+  createTimetableBulk,
   getTimetable,
   createTimetable,
   updateTimetable,

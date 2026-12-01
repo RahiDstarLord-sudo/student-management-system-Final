@@ -621,6 +621,7 @@ export function TimetablePage() {
   }, []);
   useEffect(() => { loadPendingCount(); }, [loadPendingCount]);
   const [copyFromId, setCopyFromId] = useState("");
+  const [extraDays, setExtraDays] = useState([]);
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -750,6 +751,7 @@ export function TimetablePage() {
     }
 
     setEditing(slot);
+    setExtraDays([]);
     setForm(slot ? {
       ...slot,
       course_id: slot.course_id || "",
@@ -788,12 +790,15 @@ export function TimetablePage() {
         version_id: isLegacy ? null : Number(selectedVersionId)
       };
 
+      const bulkDays = !editing && extraDays.length
+        ? [form.day_of_week, ...extraDays.filter(d => d !== form.day_of_week)]
+        : null;
       const response = await fetch(
-        `${API_BASE}/timetable${editing ? `/${editing.id}` : ""}`,
+        `${API_BASE}/timetable${editing ? `/${editing.id}` : bulkDays ? "/bulk" : ""}`,
         {
           method: editing ? "PUT" : "POST",
           headers: headers(),
-          body: JSON.stringify(payload)
+          body: JSON.stringify(bulkDays ? { ...payload, days: bulkDays } : payload)
         }
       );
 
@@ -802,7 +807,9 @@ export function TimetablePage() {
 
       setModal(false);
       await refreshEntries();
-      setNotice(editing ? "Timetable entry updated." : "Timetable entry added to this Draft.");
+      setNotice(editing ? "Timetable entry updated."
+        : bulkDays ? `${data.created} classes added to this Draft: ${data.days.join(", ")}.`
+        : "Timetable entry added to this Draft.");
     } catch (err) {
       setNotice(err.message);
     } finally {
@@ -1294,6 +1301,21 @@ export function TimetablePage() {
                 </select>
               </Field>
 
+              {!editing && !isLegacy && (
+                <div className="module-field tt-also-days">
+                  <span>Also on (same class, time and room)</span>
+                  <div>
+                    {days.filter(d => d !== form.day_of_week).map(d => (
+                      <label key={d}>
+                        <input type="checkbox" checked={extraDays.includes(d)}
+                          onChange={e => setExtraDays(e.target.checked ? [...extraDays, d] : extraDays.filter(x => x !== d))} />
+                        {d.slice(0, 3)}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <Field label="Course">
                 <select
                   value={form.course_id}
@@ -1420,7 +1442,7 @@ export function TimetablePage() {
             <FormActions
               onCancel={() => setModal(false)}
               busy={busy}
-              label={editing ? "Update schedule" : "Add to Draft"}
+              label={editing ? "Update schedule" : extraDays.filter(d => d !== form.day_of_week).length ? `Add on ${extraDays.filter(d => d !== form.day_of_week).length + 1} days` : "Add to Draft"}
             />
           </form>
         </Modal>

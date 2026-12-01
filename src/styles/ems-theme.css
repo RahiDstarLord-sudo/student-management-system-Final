@@ -1317,3 +1317,13 @@ body.gf-ems .tt-wrap-cell { white-space: normal; min-width: 180px; max-width: 28
 
 /* Block BL: Excel export buttons beside Print / PDF */
 body.gf-ems :is(.teacher-export-actions, .sp-export-actions) { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* Block BM: add one class on several days */
+body.gf-ems .tt-also-days { grid-column: 1 / -1; }
+body.gf-ems .tt-also-days > div { display: flex; flex-wrap: wrap; gap: 6px; }
+body.gf-ems .tt-also-days label {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--gf-line);
+  border-radius: 999px; font-size: 13px; color: var(--gf-text); cursor: pointer; background: #fff;
+}
+body.gf-ems .tt-also-days label:has(input:checked) { border-color: var(--gf-leaf); background: var(--gf-leaf-soft); color: var(--gf-leaf); }
+body.gf-ems .module-form .tt-also-days input[type="checkbox"] { width: auto; min-height: 0; margin: 0; accent-color: var(--gf-leaf); }

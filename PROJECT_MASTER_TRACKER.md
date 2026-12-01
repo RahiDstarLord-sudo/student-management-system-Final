@@ -120,7 +120,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-26 | Teacher workload limits | Weekly hours per teacher: own limit (teachers.max_weekly_hours) or college default (system_settings timetable.teacher_max_weekly_hours, 20); counts the version and other published timetables, only in the weeks a class runs; checked on entry create/update and on publish | Timetable > Teacher workload (load, limit, Set limit, college default) | Migration 033 | Sandbox HTTP + browser (Block BI) | timetableCalendarWorkload.test.js | VERIFIED IN SANDBOX |
 | TIME-27 | Admin timetable dashboard | Implemented | Admin timetable UI | Existing schema | Browser (sandbox): versions and published classes shown (Block AU) | Browser | VERIFIED IN SANDBOX |
 | TIME-28 | Weekly timetable builder | Partial evidence | Admin timetable UI | Existing schema | Not fully tested | Not tested | IMPLEMENTED — NOT TESTED |
-| TIME-29 | Recurring schedules | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
+| TIME-29 | Recurring schedules | Weekly classes repeat by design; one class can be added on several days at once: POST /api/timetable/bulk (Draft only), every day checked like a single entry in one transaction under the timetable lock, all or nothing, the failing day named; audited per class | Add schedule > Also on (day chips) | Existing schema | Sandbox HTTP + browser (Block BM) | timetableBulk.test.js | VERIFIED IN SANDBOX |
 | TIME-30 | Drag-and-drop | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
 | TIME-31 | Copy/bulk scheduling | Copy a semester's timetable into a Draft of another academic year: day, time, course, room, session kept; dates dropped; sections matched by code; teacher kept only with an assignment in the new year; inactive room cleared; report returned | New timetable > Copy classes from | Existing schema | Sandbox HTTP + browser (Block BI) | timetableCalendarWorkload.test.js | VERIFIED IN SANDBOX |
 | TIME-32 | Auto timetable generation | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
@@ -198,7 +198,7 @@ P2 - structure and hygiene
 - Fee policy (decided 2026-12-01, Block BH): a waiver or discount may lower the charge to zero, also on a paid invoice; money paid above the charge is a credit, shown on the invoice; a refund returns at most the credit and never reopens a balance (a payment reversal is not supported). Still open: invoices for students who are not active, and due dates in the past.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
-P3 - plan items not started: responsive layout check (Phase 13), recurring scheduling, drag-and-drop, automatic generation. Done in Block BL: Excel export. Done in Block BK: teacher reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
+P3 - plan items not started: responsive layout check (Phase 13), drag-and-drop, automatic generation. Done in Block BM: one class on several days. Done in Block BL: Excel export. Done in Block BK: teacher reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
 - Timetable assumptions (Block BI, Claude's choice, to confirm): college default 20 teaching hours a week; holidays are college-wide (not per department); attendance already taken inside a new holiday is kept and only reported; printed routine starts on Saturday.
 
 ## 6. Duplicate and Cleanup Register
@@ -302,9 +302,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Block BL: timetable Excel export; no migration. Block BK applied on the user's PC 2026-12-02 (ce24659, migration 034 applied).
+Block BM: add one class on several days (bulk scheduling); no migration. Block BL applied on the user's PC 2026-12-02 (95b9acc).
 
 LAST VERIFIED RESULT:
+- Block BM: backend suite 313/313, production build passed; sandbox HTTP 73/73, 27/27 and 10/10 (bulk add); multi-day add checked in the browser.
 - Block BL: backend suite 310/310, production build passed; Excel files downloaded in the browser from the admin, teacher and student pages and opened with openpyxl and LibreOffice.
 - Block BK: backend suite 308/308 (also with a reachable database: no rows written), production build passed; sandbox HTTP 73/73 (BI, BJ) and 27/27 (BK); request, approval and teacher view checked in the browser at 1440px and 390px.
 - Block BJ: backend suite 304/304, production build passed; sandbox HTTP 73/73; student notifications page checked in the browser.
@@ -1195,4 +1196,15 @@ Block BK ran on the user's PC: ce24659 pushed, tests 308/308, migration 034 appl
 src/xlsxExport.js: a small .xlsx writer (zip without compression, CRC-32, inline strings, numbers, bold frozen header, column widths), no new dependency. timetableSheets() builds sheet Classes (Saturday first, hours as numbers, columns that are empty on every row left out; the teacher's own export has no Teacher column) and sheet Holidays when there are any. Excel buttons: admin Timetable (selected version, its year's holidays, and a Teacher workload sheet), teacher My timetable, student Class routine. The page header's Export button still prints the page; unchanged.
 
 Evidence: files downloaded in the browser from all three portals and opened with openpyxl (no warning) and LibreOffice; Bangla text and escaped characters kept; no side scroll at 390px. Tests: xlsxExport.test.js (2: zip structure and CRC, escaping, numbers, header style; sheet content and ordering).
+
+<!-- TRACKER-UPDATE-BM -->
+## Work Log — 2026-12-02 (Block BM: one class on several days; no migration)
+
+Block BL ran on the user's PC: 95b9acc pushed, tests 310/310.
+
+backend/src/controllers/timetableController.js createTimetableBulk, route POST /api/timetable/bulk (timetable.manage), before /:id. One class (course, teacher, time, room, section, session, dates) on 1-7 days of a Draft. Every day goes through the same checks as a single entry (room and section, course and teacher assignment, same-version clashes, other published timetables, availability, workload) in one transaction under the timetable lock, so a day added earlier in the request counts for the later ones; if any day fails nothing is saved and the answer starts with the day ("Tuesday: ..."). Each class is audited (TIMETABLE_CREATED with bulk_days). Legacy (unversioned) and published versions refused.
+
+Frontend: Add schedule has "Also on" day chips (not when editing); the button reads "Add on N days" and the notice lists the days.
+
+Evidence: sandbox HTTP 10/10 (validation, role, three days, all-or-nothing on a clash, workload across days of one request, lab room, audit, published refused); browser add on Monday, Wednesday, Friday. Tests: timetableBulk.test.js (3); timetableCalendarWorkload.test.js count updated.
 

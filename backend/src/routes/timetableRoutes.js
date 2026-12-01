@@ -7,6 +7,7 @@ const {
   createTimetable,
   updateTimetable,
   deleteTimetable,
+  createTimetableBulk,
 } = require("../controllers/timetableController");
 
 const {
@@ -27,6 +28,14 @@ router.post(
   requireAuth,
   requirePermission("timetable.manage"),
   createTimetable
+);
+
+// One class on several days of a Draft, all or nothing.
+router.post(
+  "/bulk",
+  requireAuth,
+  requirePermission("timetable.manage"),
+  createTimetableBulk
 );
 
 router.put(
