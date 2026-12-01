@@ -43,6 +43,14 @@ const allowedOrigins = (process.env.FRONTEND_URL || "")
 
 app.disable("x-powered-by");
 
+// Behind a reverse proxy (nginx, IIS, a hosting load balancer) set TRUST_PROXY, for example 1
+// (one proxy) or loopback, so req.ip is the user's address: login throttling and the registration
+// limits count per user, not per proxy. Unset: the direct connection address is used.
+if (process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY !== "") {
+  const value = process.env.TRUST_PROXY;
+  app.set("trust proxy", /^\d+$/.test(value) ? Number(value) : value === "true" ? true : value === "false" ? false : value);
+}
+
 app.use(
   helmet({
     contentSecurityPolicy: isProduction ? undefined : false,
@@ -102,6 +110,16 @@ app.use("/api", studentTimetableRoutes);
 app.use("/api", studentExaminationRoutes);
 app.use("/api/academic-structure", academicStructureRoutes);
 
+
+// Health check for a service manager or load balancer: no sign-in, no data, only whether the
+// API and the database answer.
+app.get("/api/health", (req, res) => {
+  const db = require("./src/config/db");
+  db.query("SELECT 1", (err) => {
+    if (err) return res.status(503).json({ status: "unavailable", database: "unreachable" });
+    res.json({ status: "ok", database: "ok" });
+  });
+});
 
 // Unknown API address: a JSON 404 instead of Express's HTML page.
 app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));

@@ -61,8 +61,10 @@ Terminal 1 — backend:
 
 ```powershell
 cd .\backend
-node server.js
+npm start
 ```
+
+`npm start` runs `server.js`, which checks the settings first and changes no table.
 
 Terminal 2 — frontend, from the project root:
 
@@ -103,7 +105,7 @@ Backend environment (`backend/.env`):
 
 Frontend: `VITE_API_BASE` (for example `https://api.example.edu/api`) is read at build time. Set it, then run `npm run build` in the project root and serve the `dist` folder with any static web server.
 
-Checks before a release: `npm test` in `backend` (all tests must pass) and `npm run build` in the root.
+Checks before a release: `npm test` in `backend` (all tests must pass), `npm run build` in the root, and `npm run preflight` in `backend` (settings, database connection, pending migrations; read only). Back up first with `npm run db:backup`. The full release, backup and restore procedure is in `docs/PRODUCTION.md`.
 
 New installation: create an empty `greenfield_college` database, then run `node scripts/migrate.js fresh-install` from `backend`, then `npm run db:migrate`. `fresh-install` refuses a database that already has tables. It loads `backend/schema` (all tables, the `teacher_courses` triggers, and the roles and permissions) and records migrations 001-024 as baseline without running them; later migrations then run normally. Then create the first admin account with `node scripts/createAdmin.js <email>` (password is typed at a hidden prompt; refuses if an admin account already exists).
 

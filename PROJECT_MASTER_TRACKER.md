@@ -19,7 +19,7 @@ Source of truth: Current source code + observed test output + verified database 
 | Frontend entry | src/main.jsx |
 | Frontend API config | src/services/apiConfig.js |
 | Backend app | backend/app.js |
-| Backend startup | backend/safe-api-server.js (do not use server.js: it runs startup DDL, see section 7) |
+| Backend startup | npm start (backend/server.js; no startup DDL since Block BF). backend/safe-api-server.js still works for local use (127.0.0.1:5000). |
 | Routes | backend/src/routes |
 | Controllers | backend/src/controllers |
 | Migrations | backend/database/migrations |
@@ -50,7 +50,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 
 | ID | Module / Feature | Backend | Frontend | Database | Integration | Tests | Overall Status |
 |---|---|---|---|---|---|---|---|
-| FND-01 | Express app/server separation | Implemented | N/A | N/A | Import smoke check passed | Syntax passed | IMPLEMENTED — NOT TESTED |
+| FND-01 | Express app/server separation | Implemented | N/A | N/A | npm start runs backend/server.js: settings checked first, no startup DDL (Block BF), HOST/PORT, graceful stop; started and stopped in the sandbox | productionReadiness.test.js | VERIFIED IN SANDBOX |
 | FND-02 | Frontend production build | N/A | Implemented | N/A | Build passed | Build evidence | VERIFIED COMPLETE |
 | FND-04 | Migration checksum verification (line endings, pinned drift) | backend/scripts/migrate.js, migrationChecksum.js | N/A | schema_migrations (read only) | npm run db:migrate:status on live DB: 20/20 recorded, 0 pending (2026-11-29) | migrationChecksum.test.js, 9 tests | VERIFIED COMPLETE (status command only; migrate command not run) |
 | FND-03 | API base URL configuration | N/A | Implemented (VITE_API_BASE, default http://localhost:5000/api) | N/A | Login and API calls work in local run | Not tested | IMPLEMENTED — NOT TESTED |
@@ -190,7 +190,7 @@ P1 - end-to-end workflows with live data (plan section 7)
 - Phases 3-12: modules exist (see section 3) but admission, enrollment, class (timetable to attendance), examination-to-result and fee-to-receipt workflows have not been exercised end to end with real data. No timetable entries and no section assignments exist in the live database.
 
 P2 - structure and hygiene
-- Two server entry points: backend/server.js runs startup DDL, backend/safe-api-server.js (used locally) does not; both load backend/app.js. fresh-install now builds the schema, so the startup DDL can be retired after review.
+- Two server entry points: backend/server.js (npm start; startup DDL retired in Block BF after confirming backend/schema creates all 14 of those tables) and backend/safe-api-server.js (local); both load backend/app.js.
 - Backend root holds dev-only scripts that write or delete rows (capacity-*.js, create-capacity-test-data.js, publish-capacity-*.js, seed.js). Never run on the live database; moving them under backend/scripts/dev-only needs approval.
 - Public registration limits (Block AQ observation, not changed): verify and submit each allow 5 requests per IP in 15 minutes, counting successful ones. Students registering together behind one campus network share an IP, so the sixth is refused for 15 minutes; behind a reverse proxy every client shares the proxy IP unless trust proxy is set. Needs a decision before admission days (Phase 15 deployment review).
 - Several active academic years (Block AS observation, not changed): student course selection always uses the active year with the latest start date, while registration approval lets the admin choose any active year. With two active years a student approved into the other one sees no approved courses on Course Selection. Live has one active year; decide whether only one year may be active.
@@ -228,7 +228,7 @@ Migration checksum drift (resolved in code, database untouched):
 - Resolution: backend/scripts/migrationChecksum.js accepts these four only while both the stored checksum and the current file's whitespace-insensitive checksum match pinned values. No schema_migrations row and no applied migration file was edited.
 No migrations are approved or to be executed by this tracker.
 
-Schema drift (found 2026-11-29): backend/server.js runs CREATE TABLE IF NOT EXISTS at startup for 14 tables that are not created by any migration: attendance_records, courses, examinations, fee_invoices, fee_payments, leave_requests, messages, results, teacher_courses, teacher_profile_requests, teachers, timetable_entries (plus attendance_sessions and teacher_profiles, which migrations also create). A new database cannot be rebuilt from migrations alone. The live database is the source of truth. safe-api-server.js does not run this startup DDL. Any fix needs a new reviewed migration after read-only comparison with the live schema; nothing is to be changed automatically.
+Schema drift (found 2026-11-29; startup DDL retired in Block BF, backend/schema creates these tables on a fresh install): backend/server.js ran CREATE TABLE IF NOT EXISTS at startup for 14 tables that are not created by any migration: attendance_records, courses, examinations, fee_invoices, fee_payments, leave_requests, messages, results, teacher_courses, teacher_profile_requests, teachers, timetable_entries (plus attendance_sessions and teacher_profiles, which migrations also create). A new database cannot be rebuilt from migrations alone. The live database is the source of truth. safe-api-server.js does not run this startup DDL. Any fix needs a new reviewed migration after read-only comparison with the live schema; nothing is to be changed automatically.
 
 ## 8. Test Evidence Register
 
@@ -301,14 +301,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 14 Security and QA: route matrix, login hardening and API 404 in Block BE (see the BE work log).
+Phase 15 Production readiness in Block BF (see the BF work log): all fifteen phases of the master plan have been worked through.
 
 LAST VERIFIED RESULT:
-- Block BE: backend suite 271/271 (database unreachable, Asia/Dhaka and UTC), production build passed; sandbox route matrix 174 routes x 3 roles; npm audit 0 vulnerabilities (backend production dependencies and frontend).
+- Block BF: backend suite 277/277 (database unreachable), production build passed; sandbox: preflight passed, backup restored into a new database with identical table, trigger and row counts, npm start and graceful stop, /api/health 200.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 15 Production readiness: environment and secrets checklist, database backup and restore, build and start procedure, monitoring and logs.
+Open decisions in section 5 (result rules, fee refund and credit policy, registration limit on a campus network), then deployment on the chosen server following docs/PRODUCTION.md.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -1099,3 +1099,16 @@ Defects found and fixed:
 Tests: securityHardening.test.js (2; the timing test fails on the old login). No data was changed.
 
 Next: Phase 15 production readiness.
+
+<!-- TRACKER-UPDATE-PHASE15-BF -->
+## Work Log — 2026-12-01 (Phase 15, Block BF: production readiness; no migration, no data change)
+
+Added:
+- npm start (backend/server.js): checks the settings before starting and refuses with a named reason (missing or example JWT_SECRET, missing database settings; in production also a secret under 32 characters or no FRONTEND_URL); listens on HOST (default 127.0.0.1) and PORT; on Ctrl+C or a stop signal finishes requests in progress, closes idle connections and the database pool. The 364-line startup DDL (CREATE TABLE IF NOT EXISTS for 14 tables, ALTER TABLE on attendance_records) was removed: backend/schema creates all 14 tables on a fresh install (checked) and the live database already has them.
+- npm run preflight (backend/scripts/preflight.js), read only: settings, database connection, pending migrations, database date against server date. Prints names and results, never a value.
+- npm run db:backup (backend/scripts/dumpDatabase.js), read only for the database: mysqldump or mariadb-dump (found on PATH or under Program Files, or MYSQLDUMP), consistent snapshot with routines, triggers and events, password in a temporary option file deleted afterwards, file checked for the Dump completed marker. Backups stay in the git-ignored backend/database/backups.
+- TRUST_PROXY setting (backend/app.js) so login throttling and registration limits count users, not a reverse proxy (the Block AQ observation).
+- GET /api/health: 200 when the API and database answer, 503 when the database does not; no sign-in, no data.
+- docs/PRODUCTION.md: settings, release checklist, running as a service, daily backups and retention, restore into a new database first, logs, audit and login logs.
+
+Sandbox evidence: preflight passed (1 warning: not production); backup 564 KB, restored into a new database: 59 tables, 2 triggers, 54 students, 9 payments, 1043 audit entries, identical to the source; npm start served requests and stopped on SIGTERM; it refused to start without JWT_SECRET and, in production, with a short secret and no FRONTEND_URL; /api/health 200. Tests: productionReadiness.test.js (6).
