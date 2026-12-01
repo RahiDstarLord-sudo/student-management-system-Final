@@ -1174,3 +1174,45 @@ body.gf-ems .announcements-page .status { font-size: 12px; padding: 3px 10px; }
 body.gf-ems .announcements-page .student-table td .record-id { font-size: 11px; color: var(--gf-muted); }
 body.gf-ems .announcements-page .student-table td { font-size: 13px; }
 body.gf-ems .teacher-record-count { font-size: 12px; color: var(--gf-muted); }
+
+/* ======================= Phase 13 (Block BD): one type system on every admin page =======================
+   Older stylesheets (App.css) still name DM Sans and Plus Jakarta Sans, which are not loaded, and set
+   8 to 10px labels. These rules put every page on Inter (text) and Bricolage Grotesque (headings). */
+body.gf-ems :is(button, input, select, textarea, span, b, small, label, td, th, p, a, div, li, time) { font-family: var(--gf-body); }
+body.gf-ems strong { font-family: inherit; }
+body.gf-ems main :is(h1, h2, h3, h4) { font-family: var(--gf-display); }
+body.gf-ems kbd { font-family: var(--gf-body); font-size: 11px; }
+
+.page-section-title {
+  margin: 0; font-family: var(--gf-display, inherit); font-size: 21px; font-weight: 750; letter-spacing: -0.015em; color: var(--gf-ink, #15241e);
+}
+.page-section-text { margin: 6px 0 0; font-size: 13px; color: var(--gf-muted, #5b6b64); }
+
+/* readable minimum sizes */
+body.gf-ems main :is(.record-id, .fee-muted, .table-count, .teacher-record-count) { font-size: 12px; }
+body.gf-ems main :is(.status, .fee-status, .teacher-status, .module-status) { font-size: 12px; }
+body.gf-ems main small { font-size: 12px; }
+body.gf-ems main th { font-size: 13px; }
+body.gf-ems main time { font-size: 12px; }
+body.gf-ems main :is(.module-row-actions, .module-tabs, .module-toolbar) button { font-size: 13px; }
+body.gf-ems main .module-button { font-size: 13px; }
+body.gf-ems main .metric-change { font-size: 12px; }
+body.gf-ems main .view-link { font-size: 12px; }
+body.gf-ems .fee-table-head span, body.gf-ems main .fee-summary-card span { font-size: 12px; }
+body.gf-ems .record-id { font-size: 12px !important; color: var(--gf-muted) !important; }
+body.gf-ems main :is(.fee-action-button, .fee-delete-button) {
+  font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 8px;
+  border-color: var(--gf-line); background: #fff; color: var(--gf-leaf-2);
+}
+body.gf-ems main .fee-delete-button { color: var(--gf-brick); }
+body.gf-ems main .module-text-button { font-size: 13px; }
+body.gf-ems main .pagination span, body.gf-ems main .table-footer span { font-size: 12px; }
+body.gf-ems :is(h1, h2, h3, h4) { font-family: var(--gf-display); }
+body.gf-ems main .student-pagination span { font-size: 12px; }
+body.gf-ems main .fee-management-page :is(summary, details span) { font-size: 12px; }
+body.gf-ems main .fee-field > span { font-size: 13px; font-weight: 600; color: var(--gf-ink); }
+body.gf-ems main .fee-page-header p { font-size: 13px; }
+body.gf-ems main .teacher-approval-change-tag, body.gf-ems main .course-code { font-size: 12px; }
+body.gf-ems .module-intro h2 { font-family: var(--gf-display); }
+body.gf-ems .settings-profile span { font-size: 12px; }
+body.gf-ems :is(.teacher-task-status, .teacher-portal-footer) { font-size: 12px; }

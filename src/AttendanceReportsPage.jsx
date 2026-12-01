@@ -123,9 +123,8 @@ export default function AttendanceReportsPage() {
     <section className="surface" style={{ marginTop: 24, padding: 24 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
         <div>
-          <p style={{ margin: "0 0 6px", fontSize: 11, letterSpacing: 1.2, fontWeight: 700, color: "#64748b" }}>ATTENDANCE</p>
-          <h2 style={{ margin: 0, fontSize: 24, color: "#172033" }}>Attendance Reports</h2>
-          <p style={{ margin: "7px 0 0", color: "#667085", fontSize: 14 }}>
+          <h2 className="page-section-title">Attendance by course</h2>
+          <p className="page-section-text">
             Class attendance by course and session. Teachers correct their classes for 7 days; older sessions are corrected here with a reason.
           </p>
         </div>

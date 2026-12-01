@@ -197,11 +197,8 @@ export default function TeacherAvailabilityPage() {
         alignItems: "start", gap: 16, flexWrap: "wrap", marginBottom: 20
       }}>
         <div>
-          <p style={{ margin: "0 0 6px", fontSize: 11, letterSpacing: 1.2, fontWeight: 700, color: "#64748b" }}>
-            ACADEMIC MANAGEMENT
-          </p>
-          <h2 style={{ margin: 0, fontSize: 24, color: "#172033" }}>Teacher Availability</h2>
-          <p style={{ margin: "7px 0 0", color: "#667085", fontSize: 14 }}>
+          <h2 className="page-section-title">Weekly availability</h2>
+          <p className="page-section-text">
             Manage weekly available and unavailable time slots for teachers.
           </p>
         </div>
@@ -228,7 +225,7 @@ export default function TeacherAvailabilityPage() {
 
       <form onSubmit={saveRecord} style={{ border: "1px solid #e4e7ec", borderRadius: 13, padding: 18, marginBottom: 24 }}>
         <h3 style={{ margin: "0 0 16px", fontSize: 17, color: "#172033" }}>
-          {editingId ? "Edit Availability" : "Add Availability"}
+          {editingId ? "Edit availability" : "Add availability"}
         </h3>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14 }}>
@@ -286,8 +283,8 @@ export default function TeacherAvailabilityPage() {
         </div>
 
         <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-          <button type="submit" disabled={saving} style={{ ...buttonStyle, background: "#2457d6", borderColor: "#2457d6", color: "#fff", opacity: saving ? 0.65 : 1 }}>
-            {saving ? "Saving..." : editingId ? "Update Availability" : "Save Availability"}
+          <button type="submit" disabled={saving} style={{ ...buttonStyle, background: "#1f7a55", borderColor: "#1f7a55", color: "#fff", opacity: saving ? 0.65 : 1 }}>
+            {saving ? "Saving..." : editingId ? "Update availability" : "Save availability"}
           </button>
           {editingId && <button type="button" onClick={resetForm} disabled={saving} style={buttonStyle}>Cancel Edit</button>}
         </div>

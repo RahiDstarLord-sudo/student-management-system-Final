@@ -87,7 +87,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP 29/29 (Block BA: every figure recomputed with independent SQL; finance reconciles) | VERIFIED IN SANDBOX |
 | DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes (server date since Block BA), pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + sandbox HTTP (Block BA) + browser | VERIFIED IN SANDBOX |
 | DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Data-helper unit tests (fee totals since Block AY) + browser (Blocks AX, AY) | VERIFIED IN SANDBOX |
-| UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; StudentPortal encoding completed in Block AR (navigation icons, Taka sign) | No schema change | Route-level dynamic imports and readable Unicode labels; student portal checked in Chrome (sandbox) | frontendEncoding.test.js + backend suite + production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
+| UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; StudentPortal encoding (Block AR); one type system on all 21 admin pages (Block BD) | No schema change | Inter for text and Bricolage Grotesque for headings everywhere; no text below 12px on admin pages except avatar initials; no capitals eyebrows; admin pages reload in place (Block BB) | adminPageStyling.test.js, adminPageReload.test.js, frontendEncoding.test.js + backend suite + production build + browser audit | VERIFIED IN SANDBOX |
 | UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-03 | Campus Forest visual theme | Implemented (Block AX): forest sidebar, mist background, leaf actions, marigold for pending items, Bricolage Grotesque headings and Inter body text, split login page, sentence-case table headers, one heading per page | Admin, teacher and student portals at 1440px and 390px (sandbox, Chrome) | No schema change | src/styles/ems-theme.css scoped to body.gf-ems (remove the line in src/main.jsx to switch it off); self-hosted fonts from @fontsource-variable | Backend suite 250/250 + production build + screenshots | VERIFIED IN SANDBOX |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience (active accounts only), archive; per-user notifications with read state | Unit + sandbox HTTP 70/70 (Block AZ) + browser | VERIFIED IN SANDBOX |
@@ -301,14 +301,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Teachers, Teacher Profile Approvals and Announcements brought to the module page style in Block BC (see the BC work log); Phase 13 global UI/UX review continues.
+Phase 13 global UI/UX: one type system on every admin page in Block BD (see the BD work log).
 
 LAST VERIFIED RESULT:
-- Block BC: backend suite 267/267 (database unreachable), production build passed; the three pages checked in the browser at 1440px and 390px (no horizontal overflow, smallest text 12px).
+- Block BD: backend suite 269/269 (database unreachable), production build passed; browser audit of all 21 admin pages: no foreign fonts, no text below 12px except avatar initials.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 13 Global UI/UX: remaining review of every page at desktop and mobile widths (theme from Block AX), then Phase 14 security and QA.
+Phase 14 Security and QA: authorization matrix for every route, input validation sweep, session and rate-limit review, dependency audit.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -1073,3 +1073,14 @@ Measured in the browser against Examinations (the reference module page): the Te
 Changes: theme rules in src/styles/ems-theme.css give all three the module scale (section heading 21px Bricolage Grotesque, description 13px, summary numbers 30px, panel heading 19px, table headings and cells 13px in Inter, sentence case), text buttons for Edit and Delete, and themed fields. Announcements gets a laid-out form (title, text, audience and date side by side, save button) and themed error and success messages; Teacher Profile Approvals uses sentence-case labels and the heading Profile change requests. No behaviour, API or data change.
 
 Evidence: computed styles match Examinations (table text 13px, summary numbers 30px Bricolage); no horizontal overflow at 1440px or 390px; Teachers edit form checked. Test adminPageStyling.test.js (3).
+
+<!-- TRACKER-UPDATE-PHASE13-BD -->
+## Work Log — 2026-12-01 (Phase 13, Block BD: one type system on every admin page; frontend only)
+
+Browser audit of all 21 admin pages (every visible text element: font family, size, capitals) after Block BC. Found: older stylesheets (App.css, AdminModules.css) still named DM Sans and Plus Jakarta Sans, which the app does not load, so the browser fell back to other fonts for headings, header text and many buttons; text at 8 to 10px (record IDs forced to 8px with !important, fee and status pills, Receipt and Cancel buttons, payment history, pagination, examination and timetable row actions, message times); capitals eyebrows on Teacher Availability, Teacher Course Assignments and Attendance Reports; a blue Save button on Teacher Availability.
+
+Changes: src/styles/ems-theme.css puts every page on Inter (text) and Bricolage Grotesque (headings) and sets 12 to 13px for the small labels, pills and row actions; the three pages lose the capitals eyebrow and get a section heading in the module style (Weekly availability, Course assignments, Attendance by course); the Teacher Availability button uses the theme green and sentence case. No behaviour, API or data change.
+
+Evidence: the audit afterwards finds no foreign font and no text below 12px on any admin page except avatar initials; student and teacher portals have nothing below 11px. Tests: adminPageStyling.test.js adds 2.
+
+Next: Phase 14 security and QA.

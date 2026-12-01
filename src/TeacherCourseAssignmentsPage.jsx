@@ -191,9 +191,8 @@ export default function TeacherCourseAssignmentsPage() {
     <section className="surface" style={{ marginTop: 24, padding: 24 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 16, flexWrap: "wrap", marginBottom: 20 }}>
         <div>
-          <p style={{ margin: "0 0 6px", fontSize: 11, letterSpacing: 1.2, fontWeight: 700, color: "#64748b" }}>ACADEMIC MANAGEMENT</p>
-          <h2 style={{ margin: 0 }}>Teacher–Course Assignments</h2>
-          <p style={{ margin: "6px 0 0", color: "#64748b" }}>Assign existing courses to active teachers and manage academic offerings.</p>
+          <h2 className="page-section-title">Course assignments</h2>
+          <p className="page-section-text">Assign existing courses to active teachers and manage academic offerings.</p>
         </div>
         <button type="button" className="button button-outline" onClick={loadData} disabled={loading}>Refresh</button>
       </div>
