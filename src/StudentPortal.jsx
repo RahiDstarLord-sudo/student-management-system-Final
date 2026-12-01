@@ -95,7 +95,8 @@ function daysFromToday(iso) {
 /* ---------- Helper functions ---------- */
 
 function taka(n) {
-  return "৳" + n.toLocaleString("en-US");
+  const v = Number(n) || 0;
+  return "৳" + v.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
 }
 
 function formatFeeDate(value) {
@@ -1841,9 +1842,7 @@ function FeesTab({ student }) {
     loadFees();
   }, []);
 
-  const totalAmount = invoices.reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0);
-  const totalPaid = invoices.reduce((sum, invoice) => sum + Number(invoice.paid || 0), 0);
-  const totalDue = invoices.reduce((sum, invoice) => sum + Number(invoice.due || 0), 0);
+  const { amount: totalAmount, paid: totalPaid, due: totalDue } = getFeeSummary(invoices);
 
   return (
     <>

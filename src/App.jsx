@@ -2177,6 +2177,12 @@ function AttendanceManagementPage() {
    FEE MANAGEMENT
 ========================================================= */
 
+// Taka amount: whole numbers as is, otherwise two decimals (599.5 -> 599.50).
+function bdt(n) {
+  const v = Number(n) || 0;
+  return v.toLocaleString("en-BD", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+}
+
 function FeeManagementPage({ students }) {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -2329,9 +2335,11 @@ function FeeManagementPage({ students }) {
       .includes(query);
   });
 
-  const totalAmount = invoices.reduce((sum, invoice) => sum + invoice.amount, 0);
-  const totalPaid = invoices.reduce((sum, invoice) => sum + invoice.paid, 0);
-  const totalDue = invoices.reduce((sum, invoice) => sum + invoice.due, 0);
+  const activeInvoices = invoices.filter((invoice) => invoice.status !== "Cancelled");
+  const sumCents = (pick) => activeInvoices.reduce((sum, invoice) => sum + Math.round(Number(pick(invoice) || 0) * 100), 0) / 100;
+  const totalAmount = sumCents((invoice) => invoice.netAmount ?? invoice.amount);
+  const totalPaid = sumCents((invoice) => Number(invoice.paid || 0) - Number(invoice.refunded || 0));
+  const totalDue = sumCents((invoice) => invoice.due);
 
   return (
     <div className="fee-management-page">
@@ -2348,20 +2356,20 @@ function FeeManagementPage({ students }) {
 
       <div className="fee-summary-grid">
         <article className="fee-summary-card">
-          <span>Total invoiced</span>
-          <strong>৳{totalAmount.toLocaleString("en-BD")}</strong>
+          <span>Invoiced, after waivers</span>
+          <strong>৳{bdt(totalAmount)}</strong>
         </article>
         <article className="fee-summary-card">
-          <span>Total collected</span>
-          <strong>৳{totalPaid.toLocaleString("en-BD")}</strong>
+          <span>Collected, after refunds</span>
+          <strong>৳{bdt(totalPaid)}</strong>
         </article>
         <article className="fee-summary-card">
           <span>Outstanding</span>
-          <strong>৳{totalDue.toLocaleString("en-BD")}</strong>
+          <strong>৳{bdt(totalDue)}</strong>
         </article>
         <article className="fee-summary-card">
-          <span>Invoices</span>
-          <strong>{invoices.length}</strong>
+          <span>Active invoices</span>
+          <strong>{activeInvoices.length}</strong>
         </article>
       </div>
 
@@ -2445,10 +2453,10 @@ function FeeManagementPage({ students }) {
                       <tr>
                         <td className="record-id">{invoice.invoiceNo}</td>
                         <td><strong>{invoice.studentName}</strong><div className="fee-muted">{invoice.studentId}</div></td>
-                        <td>{invoice.title}{invoice.feeType ? <div className="fee-muted">{invoice.feeType}</div> : null}{invoice.semester ? <div className="fee-muted">{invoice.academicYear} {"·"} {invoice.semester}</div> : null}{invoice.reduced > 0 ? <div className="fee-muted">Waived/discounted {"৳"}{invoice.reduced.toLocaleString("en-BD")}</div> : null}</td>
-                        <td>৳{invoice.amount.toLocaleString("en-BD")}</td>
-                        <td>৳{invoice.paid.toLocaleString("en-BD")}</td>
-                        <td>৳{invoice.due.toLocaleString("en-BD")}</td>
+                        <td>{invoice.title}{invoice.feeType ? <div className="fee-muted">{invoice.feeType}</div> : null}{invoice.semester ? <div className="fee-muted">{invoice.academicYear} {"·"} {invoice.semester}</div> : null}{invoice.reduced > 0 ? <div className="fee-muted">Waived/discounted {"৳"}{bdt(invoice.reduced)}</div> : null}</td>
+                        <td>৳{bdt(invoice.amount)}</td>
+                        <td>৳{bdt(invoice.paid)}</td>
+                        <td>৳{bdt(invoice.due)}</td>
                         <td>{invoice.dueDate}</td>
                         <td><span className={`fee-status fee-status-${invoice.status.toLowerCase()}`}>{invoice.status}</span>{invoice.isOverdue ? <div className="fee-muted" style={{ color: "#b42318" }}>Overdue</div> : null}</td>
                         <td>
@@ -2466,7 +2474,7 @@ function FeeManagementPage({ students }) {
                               <summary>Adjustments ({invoice.adjustments.length})</summary>
                               <div className="fee-payment-list">
                                 {invoice.adjustments.map((item) => (
-                                  <span key={item.id}>{item.adjusted_at} {"·"} {item.type} {"·"} {"৳"}{Number(item.amount).toLocaleString("en-BD")} {"·"} {item.reason}</span>
+                                  <span key={item.id}>{item.adjusted_at} {"·"} {item.type} {"·"} {"৳"}{bdt(Number(item.amount))} {"·"} {item.reason}</span>
                                 ))}
                               </div>
                             </details>
@@ -2481,7 +2489,7 @@ function FeeManagementPage({ students }) {
                               <div className="fee-payment-list">
                                 {invoice.payments.map((payment) => (
                                   <span key={payment.id}>
-                                    {payment.receipt_no} · {payment.paid_at} · {payment.payment_method} · ৳{Number(payment.amount).toLocaleString("en-BD")}
+                                    {payment.receipt_no} · {payment.paid_at} · {payment.payment_method} · ৳{bdt(Number(payment.amount))}
                                     {payment.reference_no ? ` · ${payment.reference_no}` : ""}
                                     {" "}<button type="button" className="fee-action-button" onClick={() => openReceipt(payment)}>Receipt</button>
                                   </span>
@@ -2507,7 +2515,7 @@ function FeeManagementPage({ students }) {
         <div className="modal-backdrop" role="presentation">
           <section className="modal fee-payment-modal" role="dialog" aria-modal="true" aria-labelledby="fee-payment-title">
             <div className="modal-heading">
-              <div><p className="eyebrow">INVOICE {paymentInvoice.invoiceNo}</p><h2 id="fee-payment-title">Record payment</h2><span>Outstanding: ৳{paymentInvoice.due.toLocaleString("en-BD")}</span></div>
+              <div><p className="eyebrow">INVOICE {paymentInvoice.invoiceNo}</p><h2 id="fee-payment-title">Record payment</h2><span>Outstanding: ৳{bdt(paymentInvoice.due)}</span></div>
               <button className="modal-close" type="button" onClick={() => setPaymentInvoice(null)}>×</button>
             </div>
             <form onSubmit={recordPayment}>

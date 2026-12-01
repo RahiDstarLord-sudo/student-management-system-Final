@@ -82,7 +82,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | EXAM-02 | Exam course/component setup | Implemented (course of the exam's semester, pass marks not above maximum, schedule inside the exam dates, participation from the first exam day) | Admin page exists | Migration 007, 029 | Sandbox HTTP (Block AV) | examinationScope, examScheduleParticipation tests | VERIFIED IN SANDBOX |
 | EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after submission and publication; assigned teacher only) | Teacher marks panel (browser, sandbox) | Existing schema | Sandbox HTTP 49/49 (Block AW) | resultsRules.test.js | VERIFIED IN SANDBOX |
 | EXAM-04 | Result calculation/publication | Course mark = Midterm 40% + Final 60% (decided 2026-12-01); one result per course; GPA only after the Final | Student Results: one row per course, Final pending shown outside GPA, GPA -- when nothing counts | Migrations 014, 030 | Sandbox HTTP 49/49 + browser (Block AW) | publishedResults.test.js (11), resultApproval.test.js | VERIFIED IN SANDBOX |
-| FEE-01 | Fee/invoice management | Implemented (categories, two-decimal amounts, no future payments, receipts, report) | Fees & Payments, Fee Reports | Migration 008 | Sandbox HTTP | feeRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
+| FEE-01 | Fee/invoice management | Implemented (categories, invoices, two-decimal amounts, no future payments, receipts, semester fees, waivers/discounts/refunds, report; admin only) | Fees & Payments, Fee Reports, student Fees tab | Migrations 008, 022, 031 | Sandbox HTTP 70/70 + browser (Block AY) | feeRules.test.js, feeInvoiceCancel.test.js, feeTotals.test.js | VERIFIED IN SANDBOX |
 | LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification | Unit + sandbox HTTP (21 checks) | VERIFIED IN SANDBOX |
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
 | DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
@@ -195,6 +195,7 @@ P2 - structure and hygiene
 - Public registration limits (Block AQ observation, not changed): verify and submit each allow 5 requests per IP in 15 minutes, counting successful ones. Students registering together behind one campus network share an IP, so the sixth is refused for 15 minutes; behind a reverse proxy every client shares the proxy IP unless trust proxy is set. Needs a decision before admission days (Phase 15 deployment review).
 - Several active academic years (Block AS observation, not changed): student course selection always uses the active year with the latest start date, while registration approval lets the admin choose any active year. With two active years a student approved into the other one sees no approved courses on Course Selection. Live has one active year; decide whether only one year may be active.
 - Result rules still open (Block AW): Quiz, Practical and Supplementary examinations are shown but not part of the course mark; a Final without a published Midterm result and a Midterm marked Exempted keep the course out of GPA; the 5-point grade scale in backend/src/utils/gradeScale.js is unchanged. Decide these before they are used.
+- Fee policy still open (Block AY): a refund puts the refunded amount back on the balance (it is treated as a reversed payment); a credit for a student who already paid in full and then receives a waiver or scholarship cannot be recorded, because a waiver cannot exceed the balance. Invoices can be raised for students who are not active, and with a due date in the past. Decide these before live fee collection.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
 P3 - plan items not started: responsive layout check (Phase 13), exports and print views, recurring and bulk scheduling, academic calendar validation, teacher workload limits, timetable notifications.
@@ -300,14 +301,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Frontend visual polish (Campus Forest theme) completed in Block AX before Phase 10 (see the AX work log).
+Phase 10 Fees verified and corrected in Block AY (see the AY work log).
 
 LAST VERIFIED RESULT:
-- Block AX: backend suite 250/250 (database unreachable), production build passed, admin, teacher and student portals checked in Chrome at 1440px and 390px (no horizontal overflow).
+- Block AY: backend suite 254/254 (database unreachable), production build passed, sandbox HTTP 70/70, admin Fees & Payments and student Fees checked in the browser.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 10 Fees (FEE-01): categories, invoices, payments, receipts, semester fees and adjustments.
+Phase 11 Leave, notifications and messages: verify end to end in the sandbox (LEAVE, NOTIF, MSG rows).
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -1006,3 +1007,20 @@ Changes: new src/styles/ems-theme.css, every rule scoped to body.gf-ems, which s
 No backend, API, database or data change. Removing the gf-ems line in src/main.jsx restores the previous look.
 
 Next: Phase 10 Fees.
+
+<!-- TRACKER-UPDATE-PHASE10-AY -->
+## Work Log — 2026-12-01 (Phase 10 Fees, Block AY: fee totals, paisa display, cancellation race; no migration)
+
+Sandbox end to end (70/70 HTTP): anonymous, teacher and student refused on every staff fee route; categories (create, duplicate 409, bad code 400, inactive category refused on an invoice, audited); invoices (unknown student 404; zero, negative, three-decimal, over-maximum and text amounts 400; impossible date 400; year without semester 400; due date returned unchanged; audited); payments (future date 400, above balance 400, three decimals 400, partial then full, receipt numbers, receipt balance after payment, student sees only own receipts, two simultaneous full payments give one 201 and one 400, nothing accepted on a paid invoice); cancellation (refused with payments, soft cancel with reason, audited, no payment or adjustment afterwards); adjustments (admin only, reason required, waiver capped at the balance, refund capped at the net amount paid, audited); semester fees (one invoice per actively enrolled student, rerun creates none); report by category (invoiced, collected after refunds, outstanding).
+
+Defects found and fixed:
+- The admin Fees & Payments summary added cancelled invoices to Total invoiced and ignored waivers, discounts and refunds, so invoiced minus collected did not equal outstanding (sandbox: 14,600 - 3,200 against 10,200 outstanding). The summary now leaves out cancelled invoices, shows Invoiced after waivers and Collected after refunds, and counts active invoices; the figures now reconcile (19,800 - 4,500 = 15,300).
+- The student Fees tab and dashboard counted the gross amount and gross payments; both now use the shared getFeeSummary (cancelled left out, amount after waivers and discounts, payments after refunds, summed in paisa).
+- Amounts with paisa were shown with one decimal (599.5). Both portals now show two decimals when there are paisa (599.50) and whole taka otherwise.
+- Cancelling an invoice checked for payments and then updated in a separate query, so a payment recorded in between could leave a cancelled invoice with a payment. The UPDATE now also requires that no payment exists; if one arrived, the answer is 409 and nothing changes.
+
+Tests: feeTotals.test.js (4); frontendEncoding.test.js follows the new taka helper. No stored invoice, payment or adjustment was changed.
+
+Open (section 5): refund and credit policy, invoices for inactive students and past due dates.
+
+Next: Phase 11 leave, notifications and messages.

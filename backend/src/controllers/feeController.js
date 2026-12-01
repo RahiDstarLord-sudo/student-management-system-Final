@@ -802,7 +802,8 @@ function deleteFee(req, res) {
       db.query(
         `UPDATE fee_invoices
          SET status = 'Cancelled', cancelled_at = NOW(), cancel_reason = ?
-         WHERE id = ? AND status = 'Active'`,
+         WHERE id = ? AND status = 'Active'
+           AND NOT EXISTS (SELECT 1 FROM fee_payments p WHERE p.fee_id = fee_invoices.id)`,
         [reason, feeId],
         (err, result) => {
           if (err) {
@@ -813,7 +814,8 @@ function deleteFee(req, res) {
           }
 
           if (!result.affectedRows) {
-            return res.status(409).json({ error: "Invoice is already cancelled" });
+            // Cancelled or paid by someone else after the check above.
+            return res.status(409).json({ error: "The invoice was cancelled or received a payment meanwhile; reload and check it" });
           }
 
           writeAuditLog(req, {

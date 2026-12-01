@@ -48,9 +48,11 @@ export function getUpcomingExams(exams = [], now = new Date(), limit = 5) {
 }
 
 export function getFeeSummary(invoices = []) {
-  return (Array.isArray(invoices) ? invoices : []).filter((invoice) => invoice.status !== "Cancelled").reduce((summary, invoice) => ({
-    amount: summary.amount + Number(invoice.amount || 0),
-    paid: summary.paid + Number(invoice.paid || 0),
+  const total = (Array.isArray(invoices) ? invoices : []).filter((invoice) => invoice.status !== "Cancelled").reduce((summary, invoice) => ({
+    amount: summary.amount + Math.round(Number(invoice.netAmount ?? invoice.amount ?? 0) * 100) / 100,
+    paid: summary.paid + Math.round((Number(invoice.paid || 0) - Number(invoice.refunded || 0)) * 100) / 100,
     due: summary.due + Number(invoice.due || 0),
   }), { amount: 0, paid: 0, due: 0 });
+  const r2 = (n) => Math.round(n * 100) / 100;
+  return { amount: r2(total.amount), paid: r2(total.paid), due: r2(total.due) };
 }

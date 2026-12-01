@@ -28,5 +28,5 @@ test("frontend source files contain no mis-encoded (mojibake) text", () => {
 
 test("student fee amounts use the Taka sign", () => {
   const portal = fs.readFileSync(path.join(SRC, "StudentPortal.jsx"), "utf8");
-  assert.match(portal, /return "৳" \+ n\.toLocaleString/);
+  assert.match(portal, /return "৳" \+ v\.toLocaleString/);
 });
