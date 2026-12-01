@@ -1216,3 +1216,7 @@ body.gf-ems main .teacher-approval-change-tag, body.gf-ems main .course-code { f
 body.gf-ems .module-intro h2 { font-family: var(--gf-display); }
 body.gf-ems .settings-profile span { font-size: 12px; }
 body.gf-ems :is(.teacher-task-status, .teacher-portal-footer) { font-size: 12px; }
+body.gf-ems .sp-fields small { text-transform: none; letter-spacing: 0; font-size: 12px; }
+body.gf-ems .sp-actions select {
+  min-height: 38px; padding: 0 10px; border: 1px solid var(--gf-line); border-radius: 10px; background: #fff; font: inherit; font-size: 13px;
+}

@@ -1371,9 +1371,16 @@ function ExamsTab({ student, courses }) {
   }, []);
 
   const totalDue = 0;
+  const [cardExamId, setCardExamId] = useState(null);
 
   const upcoming = exams.filter((e) => daysFromToday(e.date) >= 0);
   const next = upcoming[0];
+  const paperName = (e) => e.courseName || courseName(e.code, courses);
+  // One admit card per examination (a Midterm and a Final are separate cards).
+  const examinations = [...new Map(exams.map((e) => [e.examId, { id: e.examId, name: e.examName, type: e.examType }])).values()];
+  const cardId = cardExamId ?? (next ? next.examId : examinations[0] && examinations[0].id);
+  const cardExam = examinations.find((x) => x.id === cardId);
+  const cardPapers = exams.filter((e) => e.examId === cardId);
 
   if (showCard) {
     return (
@@ -1382,6 +1389,11 @@ function ExamsTab({ student, courses }) {
           <button className="button button-outline" onClick={() => setShowCard(false)}>
             ← Back to schedule
           </button>
+          {examinations.length > 1 && (
+            <select aria-label="Examination for the admit card" value={cardId ?? ""} onChange={(event) => setCardExamId(Number(event.target.value))}>
+              {examinations.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          )}
           <button className="button button-primary" onClick={() => window.print()}>
             ↓ Print admit card
           </button>
@@ -1392,7 +1404,7 @@ function ExamsTab({ student, courses }) {
             <div className="brand-mark">G</div>
             <div>
               <h3>Greenfield University</h3>
-              <span>Admit card{exams[0] ? ` · ${exams[0].examName}` : ""}</span>
+              <span>Admit card{cardExam ? ` · ${cardExam.name}` : ""}</span>
             </div>
           </div>
 
@@ -1426,10 +1438,10 @@ function ExamsTab({ student, courses }) {
                 </tr>
               </thead>
               <tbody>
-                {exams.map((e) => (
+                {cardPapers.map((e) => (
                   <tr key={`${e.examId}-${e.code}`}>
                     <td>{fmtDate(e.date)}</td>
-                    <td>{courseName(e.code, courses)}</td>
+                    <td>{paperName(e)} <span className="sp-muted">({e.code})</span></td>
                     <td>{e.time || "—"}</td>
                     <td>{e.room || "—"}</td>
                   </tr>
@@ -1462,7 +1474,7 @@ function ExamsTab({ student, courses }) {
         <div className="sp-stat">
           <span>Next exam</span>
           <strong style={{ fontSize: 18 }}>
-            {next ? courseName(next.code, courses) : "None scheduled"}
+            {next ? paperName(next) : "None scheduled"}
           </strong>
         </div>
         <div className="sp-stat">
@@ -1477,7 +1489,7 @@ function ExamsTab({ student, courses }) {
 
       <section className="sp-card">
         <div className="sp-card-head">
-          <h3>Published examination schedule</h3>
+          <h3>Examination schedule</h3>
           <button className="button button-primary" onClick={() => setShowCard(true)} disabled={!exams.length}>
             View admit card
           </button>
@@ -1490,6 +1502,7 @@ function ExamsTab({ student, courses }) {
             <thead>
               <tr>
                 <th>Date</th>
+                <th>Examination</th>
                 <th>Subject</th>
                 <th>Time</th>
                 <th>Room</th>
@@ -1503,7 +1516,11 @@ function ExamsTab({ student, courses }) {
                   <tr key={`${e.examId}-${e.code}`}>
                     <td>{fmtDate(e.date)}</td>
                     <td>
-                      <strong>{courseName(e.code, courses)}</strong>
+                      <strong>{e.examName}</strong>
+                      {e.examType && e.examType !== e.examName ? <div className="sp-muted">{e.examType}</div> : null}
+                    </td>
+                    <td>
+                      <strong>{paperName(e)}</strong>
                       <div className="sp-muted">{e.code}</div>
                     </td>
                     <td>{e.time || "—"}</td>

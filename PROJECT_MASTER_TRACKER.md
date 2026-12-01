@@ -304,7 +304,7 @@ CURRENT TASK:
 Phase 15 Production readiness in Block BF (see the BF work log): all fifteen phases of the master plan have been worked through.
 
 LAST VERIFIED RESULT:
-- Block BF: backend suite 277/277 (database unreachable), production build passed; sandbox: preflight passed, backup restored into a new database with identical table, trigger and row counts, npm start and graceful stop, /api/health 200.
+- Block BG: backend suite 279/279 (database unreachable), production build passed; student Exams tab and admit card checked in the browser with a Midterm and a Final.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
@@ -978,7 +978,7 @@ Attendance (27/27 HTTP, 6/6 browser): roster from the section; another teacher c
 
 Examinations (27/27 HTTP, 5/5 browser): teacher and student refused on admin routes; dates outside the academic year, impossible dates and end before start refused; dates listed as YYYY-MM-DD; another department's course and pass marks above maximum refused; duplicate exam course 409; schedule outside the exam dates or ending before it starts refused; eligible students listed; participation only from the first exam day, with valid statuses and students of the course; the student sees the schedule; only the assigned teacher sees the exam course and its students; changes are audited. Browser: admin Examinations page and course dialog, student Exams tab at 390px.
 
-No defect found in these modules. Observation: the student Exams tab lists each paper by course and date without the examination name (for example Midterm); not changed.
+No defect found in these modules. Observation: the student Exams tab lists each paper by course and date without the examination name (for example Midterm); fixed in Block BG.
 
 Next: Phase 9 Marks and results.
 
@@ -1112,3 +1112,14 @@ Added:
 - docs/PRODUCTION.md: settings, release checklist, running as a service, daily backups and retention, restore into a new database first, logs, audit and login logs.
 
 Sandbox evidence: preflight passed (1 warning: not production); backup 564 KB, restored into a new database: 59 tables, 2 triggers, 54 students, 9 payments, 1043 audit entries, identical to the source; npm start served requests and stopped on SIGTERM; it refused to start without JWT_SECRET and, in production, with a short secret and no FRONTEND_URL; /api/health 200. Tests: productionReadiness.test.js (6).
+
+<!-- TRACKER-UPDATE-BG -->
+## Work Log — 2026-12-01 (Block BG: student Exams tab; frontend only)
+
+Open observation from Block AV. The student Exams tab listed papers by course and date only, so a Midterm and a Final of the same course looked identical, and the admit card listed every paper of every examination under the name of the first one.
+
+Changes (src/StudentPortal.jsx): the schedule has an Examination column (name and type); the paper name comes from the API (course name) with the course code; the admit card covers one examination, the next upcoming one by default, with a selector when there are several; its header shows that examination's name. Admit card field labels in sentence case.
+
+Evidence: sandbox student with Midterm M3 and Final M3 on the same day: both rows show their examination; the admit card for Final M3 lists only the Final paper (14:00-16:00). Test studentExamsTab.test.js (2). No backend or data change.
+
+Note (user, 2026-12-01): database backups are not wanted at this stage; npm run db:backup stays available but is not part of the routine.
