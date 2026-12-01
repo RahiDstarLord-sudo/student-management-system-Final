@@ -77,9 +77,9 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TEACH-03 | Teacher course assignment | Implemented (section_id from Academic Structure) | Section select per semester | Migration 017 | Sandbox HTTP (Block AT: other-semester section, wrong semester, free text, inactive year, duplicate, remove, reactivate) | teacherAssignmentSection.test.js | VERIFIED IN SANDBOX |
 | TEACH-04 | Teacher availability CRUD | Implemented (clock times, real calendar dates, YYYY-MM-DD dates in the list) | Page uses the numeric teacher key: create, edit and names work (browser, sandbox) | Migration 018 | Sandbox HTTP + browser (Block AT) | teacherProfileAndAvailability.test.js | VERIFIED IN SANDBOX |
 | COURSE-01 | Course CRUD | Semester must belong to the course department (create and update) | Present in app | Existing schema | Sandbox HTTP verified | courseContext.test.js | TESTING |
-| ATT-01 | Attendance CRUD/session workflow | Implemented (section roster, timetable day, 7-day teacher window, one session per class and day) | Teacher and student portals | Migration 006 | Sandbox HTTP | teacherAttendanceRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| EXAM-01 | Examination CRUD | Implemented (academic year and semester, dates in the year, safe delete) | Admin page exists | Migration 007 | Sandbox HTTP | examinationScope.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| EXAM-02 | Exam course/component setup | Implemented (course of the exam's semester) | Admin page exists | Migration 007 | Sandbox HTTP | examinationScope.test.js | IMPLEMENTED — SANDBOX VERIFIED |
+| ATT-01 | Attendance CRUD/session workflow | Implemented (section roster, timetable day, 7-day teacher window, one session per class and day) | Teacher portal (390px), student tab, admin reports and correction (browser, sandbox) | Migration 006 | Sandbox HTTP 27/27 + browser 6/6 (Block AV) | teacherAttendanceRules, attendanceCorrection tests | VERIFIED IN SANDBOX |
+| EXAM-01 | Examination CRUD | Implemented (academic year and semester, dates in the year, safe delete) | Admin page; student Exams tab (browser, sandbox) | Migration 007 | Sandbox HTTP 27/27 + browser 5/5 (Block AV) | examinationScope.test.js | VERIFIED IN SANDBOX |
+| EXAM-02 | Exam course/component setup | Implemented (course of the exam's semester, pass marks not above maximum, schedule inside the exam dates, participation from the first exam day) | Admin page exists | Migration 007, 029 | Sandbox HTTP (Block AV) | examinationScope, examScheduleParticipation tests | VERIFIED IN SANDBOX |
 | EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after publication) | Present in app | Existing schema | Sandbox HTTP | resultsRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | EXAM-04 | Result calculation/publication | Implemented (approval per course before publication) | Result approval panel | Migrations 014, 030 | Sandbox HTTP | resultApproval.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | FEE-01 | Fee/invoice management | Implemented (categories, two-decimal amounts, no future payments, receipts, report) | Fees & Payments, Fee Reports | Migration 008 | Sandbox HTTP | feeRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
@@ -298,14 +298,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 6 Timetable lifecycle verified in Block AU (see the AU work log); TIME items not started (calendar, workload, recurring, bulk, exports, notifications) stay open.
+Phases 7 (Attendance) and 8 (Examinations) verified in Block AV with no code change (see the AV work log).
 
 LAST VERIFIED RESULT:
-- Block AU: backend suite 243/243 (database unreachable), production build passed, sandbox HTTP 34/34, sandbox browser 6/6.
+- Block AV: no code change; sandbox HTTP 27/27 (attendance) and 27/27 (examinations), browser 6/6 and 5/5.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 7 Attendance (ATT-01): teacher class attendance from the published timetable, student view, administrator correction and reports.
+Phase 9 Marks and results (EXAM-03, EXAM-04): marks entry, submission, approval, publication and student grades. The GPA rule for Midterm and Final stays an institutional decision.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -965,3 +965,16 @@ Evidence: sandbox HTTP 34/34. Browser 6/6: admin timetable page shows the versio
 Still open in Phase 6 (not started, section 5): academic calendar and holidays, teacher workload limits, recurring and bulk scheduling, drag-and-drop, automatic generation, PDF, Excel and print, reschedule requests, timetable notifications.
 
 Next: Phase 7 Attendance.
+
+<!-- TRACKER-UPDATE-PHASE7-8-AV -->
+## Work Log — 2026-12-01 (Phases 7 and 8, Block AV: attendance and examinations verified; no code change, no migration)
+
+Sandbox as in Block AP, with a published timetable on the current weekday, two teachers, and a student admitted, allocated to the section and given the course.
+
+Attendance (27/27 HTTP, 6/6 browser): roster from the section; another teacher cannot read or save the class; bad status, future date, older than 7 days (403), a day without a class, a student outside the class and another teacher's class are refused; save and re-save within 7 days keep one session per class and day; the student sees the own month; admin session list, bad range 400, correction needs a reason of 5 to 500 characters and only students of the class; corrections are audited; the report counts per class; the student sees the corrected status. Browser: the teacher marks attendance at 390px, the student Attendance tab, the admin report.
+
+Examinations (27/27 HTTP, 5/5 browser): teacher and student refused on admin routes; dates outside the academic year, impossible dates and end before start refused; dates listed as YYYY-MM-DD; another department's course and pass marks above maximum refused; duplicate exam course 409; schedule outside the exam dates or ending before it starts refused; eligible students listed; participation only from the first exam day, with valid statuses and students of the course; the student sees the schedule; only the assigned teacher sees the exam course and its students; changes are audited. Browser: admin Examinations page and course dialog, student Exams tab at 390px.
+
+No defect found in these modules. Observation: the student Exams tab lists each paper by course and date without the examination name (for example Midterm); not changed.
+
+Next: Phase 9 Marks and results.
