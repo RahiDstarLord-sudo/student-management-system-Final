@@ -4,6 +4,13 @@ const assert = require("node:assert/strict");
 const db = require("../src/config/db");
 const controller = require("../src/controllers/studentCourseSelectionController");
 
+// Audit entries go through db.query; record them here instead of reaching a database.
+const auditWrites = [];
+db.query = (sql, params, cb) => {
+  if (/INSERT INTO audit_logs/.test(sql)) auditWrites.push(params);
+  if (typeof cb === "function") cb(null, { insertId: 1 });
+};
+
 // Student S1 (department 1) already has course 1 selected this academic year.
 function fakeConnection(selectedCourseIds, inserted) {
   return {
@@ -36,6 +43,7 @@ test("courses already selected this year are left out of a new request", async (
   assert.equal(r.code, 201);
   assert.deepEqual(r.body.pendingCourseIds, [2]);
   assert.deepEqual(inserted, [2]);
+  assert.equal(auditWrites.length, 1, "the request is recorded in the audit log");
 });
 
 test("a request with only already selected courses is refused", async () => {

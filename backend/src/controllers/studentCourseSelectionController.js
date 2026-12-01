@@ -348,6 +348,18 @@ async function saveCourseSelection(req, res) {
 
     await conn.commit();
 
+    writeAuditLog(req, {
+      action: "COURSE_SELECTION_REQUESTED",
+      entityType: "course_selection_request",
+      entityId: requestResult.insertId,
+      newValues: {
+        student_id: req.user.studentId,
+        academic_year_id: yearId,
+        semester_id: semesterId,
+        course_ids: newCourseIds,
+      },
+    });
+
     return res.status(201).json({
       success: true,
       message: "Course selection request submitted for admin approval",
@@ -481,6 +493,44 @@ async function approveCourseSelectionRequest(req, res) {
       await conn.rollback();
       return res.status(400).json({
         error: "This request contains no courses",
+      });
+    }
+
+    // The student may have been deactivated, or a course moved, after the request was made.
+    const [students] = await conn.query(
+      `SELECT department_id, status, registration_status
+       FROM students
+       WHERE student_id = ?
+       FOR UPDATE`,
+      [request.student_id]
+    );
+
+    if (
+      !students.length ||
+      students[0].status !== "Active" ||
+      students[0].registration_status !== "approved"
+    ) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: "This student is no longer active, so the request cannot be approved. Reject it instead.",
+      });
+    }
+
+    const itemIds = items.map((item) => Number(item.course_id));
+    const [stillValid] = await conn.query(
+      `SELECT c.id
+       FROM courses c
+       INNER JOIN semesters s ON s.id = c.semester_id AND s.status = 'Active'
+       WHERE c.id IN (${itemIds.map(() => "?").join(",")})
+         AND c.department_id = ?
+         AND c.semester_id = ?`,
+      [...itemIds, students[0].department_id, request.semester_id]
+    );
+
+    if (stillValid.length !== new Set(itemIds).size) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: "A requested course is no longer offered in this semester for the student's department. Reject the request so the student can choose again.",
       });
     }
 

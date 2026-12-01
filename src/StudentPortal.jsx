@@ -313,6 +313,15 @@ function StudentPortal({ user, onLogout }) {
 }
 
 
+// While a request is pending, the courses already approved stay ticked next to the requested ones.
+function shownCourseIds(semester) {
+  if (!semester) return [];
+  const approved = semester.selectedCourseIds || [];
+  return semester.requestStatus === "Pending"
+    ? [...new Set([...approved, ...(semester.pendingCourseIds || [])])]
+    : approved;
+}
+
 function CourseSelectionTab() {
   const [data, setData] = useState(null);
   const [semesterId, setSemesterId] = useState("");
@@ -330,11 +339,7 @@ function CourseSelectionTab() {
         if (result.semesters?.length) {
           const first = result.semesters[0];
           setSemesterId(String(first.id));
-          setSelectedIds(
-            first.requestStatus === "Pending"
-              ? first.pendingCourseIds || []
-              : first.selectedCourseIds || []
-          );
+          setSelectedIds(shownCourseIds(first));
         }
       })
       .catch((err) => setError(err.message))
@@ -353,11 +358,7 @@ function CourseSelectionTab() {
       (item) => String(item.id) === value
     );
 
-    setSelectedIds(
-      selected?.requestStatus === "Pending"
-        ? selected.pendingCourseIds || []
-        : selected?.selectedCourseIds || []
-    );
+    setSelectedIds(shownCourseIds(selected));
     setMessage("");
     setError("");
   }
@@ -391,7 +392,7 @@ function CourseSelectionTab() {
 
       const submittedCourseIds = result.pendingCourseIds || selectedIds;
 
-      setSelectedIds(submittedCourseIds);
+      setSelectedIds(shownCourseIds({ ...semester, requestStatus: "Pending", pendingCourseIds: submittedCourseIds }));
       setData((previous) => ({
         ...previous,
         semesters: previous.semesters.map((item) =>
@@ -539,6 +540,7 @@ function CourseSelectionTab() {
                     <td style={{ padding: "12px" }}>
                       <input
                         type="checkbox"
+                        aria-label={`Select ${course.course_code} ${course.course_name}`}
                         checked={selectedIds.includes(Number(course.id))}
                         onChange={() => toggleCourse(course.id)}
                         disabled={isPending || saving}

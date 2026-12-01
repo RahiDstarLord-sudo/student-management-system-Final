@@ -69,9 +69,9 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | STUD-03 | Registration submission | Verified in sandbox | Browser-verified in sandbox, also at 390px | Student/user/profile tables | Sandbox HTTP + browser (Block AQ) | Invalid input covered | VERIFIED IN SANDBOX |
 | STUD-04 | Registration approval/rejection | Verified in sandbox; teacher approval checks the academic year | Review dialog fills the semester of the chosen course | Existing schema | Sandbox HTTP 64/64 + browser 10/10 (Block AQ) | Approval transaction tests, registrationOptionsAndTeacherYear.test.js | VERIFIED IN SANDBOX |
 | STUD-05 | Student CRUD/profile | Implemented | Admin/student portal | Existing schema | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
-| STUD-06 | Student course selection | Verified in sandbox | StudentPortal | Migration 020 | Sandbox HTTP: offered courses per semester, wrong department/semester 400, duplicate pending 409, already selected courses skipped | courseSelectionRequests, courseSelectionDuplicates tests | TESTING |
-| STUD-07 | Student section allocation | Implemented | Academic Structure page | student_enrollments.section_id | Partial | Input validation tests (2026-11-29) | IMPLEMENTED — NOT TESTED |
-| STUD-08 | Admin course selection requests | Verified in sandbox | CourseRequestsPage (reason prompt on reject) | Migration 020 | Sandbox HTTP: approve creates selections and enrollment, second review 409, reject stores the reason | courseSelectionDuplicates.test.js | TESTING |
+| STUD-06 | Student course selection | Verified in sandbox; each request is recorded in the audit log | Browser-verified in sandbox at 390px; approved courses stay ticked while a request is pending; checkboxes named for screen readers | Migration 020 | Sandbox HTTP 43/43 + browser 11/11 (Block AS) | courseSelectionRequests, courseSelectionDuplicates tests | VERIFIED IN SANDBOX |
+| STUD-07 | Student section allocation | Verified in sandbox (matching section, other semester 400, full section 409, clear, missing body 400, teacher 403) | Browser-verified in sandbox (Academic Structure > Sections) | student_enrollments.section_id | Sandbox HTTP + browser (Block AS) | Input validation tests | VERIFIED IN SANDBOX |
+| STUD-08 | Admin course selection requests | Verified in sandbox; approval rechecks that the student is active and each course is still offered | CourseRequestsPage browser-verified in sandbox | Migration 020 | Sandbox HTTP + browser (Block AS) | courseSelectionRequests.test.js (12) | VERIFIED IN SANDBOX |
 | TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Sandbox HTTP | teacherManagement.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | TEACH-02 | Teacher profile approval | Implemented | Admin page exists; portal shows the latest decision | Existing schema | Sandbox HTTP | Sandbox HTTP | IMPLEMENTED — SANDBOX VERIFIED |
 | TEACH-03 | Teacher course assignment | Implemented (section_id from Academic Structure) | Section select per semester | Migration 017 | Sandbox HTTP | teacherAssignmentSection.test.js | IMPLEMENTED — SANDBOX VERIFIED |
@@ -192,6 +192,7 @@ P2 - structure and hygiene
 - Two server entry points: backend/server.js runs startup DDL, backend/safe-api-server.js (used locally) does not; both load backend/app.js. fresh-install now builds the schema, so the startup DDL can be retired after review.
 - Backend root holds dev-only scripts that write or delete rows (capacity-*.js, create-capacity-test-data.js, publish-capacity-*.js, seed.js). Never run on the live database; moving them under backend/scripts/dev-only needs approval.
 - Public registration limits (Block AQ observation, not changed): verify and submit each allow 5 requests per IP in 15 minutes, counting successful ones. Students registering together behind one campus network share an IP, so the sixth is refused for 15 minutes; behind a reverse proxy every client shares the proxy IP unless trust proxy is set. Needs a decision before admission days (Phase 15 deployment review).
+- Several active academic years (Block AS observation, not changed): student course selection always uses the active year with the latest start date, while registration approval lets the admin choose any active year. With two active years a student approved into the other one sees no approved courses on Course Selection. Live has one active year; decide whether only one year may be active.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
 P3 - plan items not started: responsive layout check (Phase 13), exports and print views, recurring and bulk scheduling, academic calendar validation, teacher workload limits, timetable notifications.
@@ -297,14 +298,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 3 Student Admission and Registration completed in Block AQ; StudentPortal encoding completed in Block AR (see the work logs).
+Phase 4 Course Selection and Enrollment completed in Block AS (see the AS work log).
 
 LAST VERIFIED RESULT:
-- Block AQ: backend suite 233/233, production build passed, sandbox HTTP 64/64, sandbox browser 10/10.
+- Block AS: backend suite 237/237, production build passed, sandbox HTTP 43/43, sandbox browser 11/11.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 4 Course Selection and Enrollment (STUD-06, STUD-07, STUD-08).
+Phase 5 Teacher course and section assignment, profile approval and availability (TEACH-01 to TEACH-04).
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -920,3 +921,20 @@ Found in the Block AQ browser check: the student portal navigation showed mis-en
 Evidence: Chrome (sandbox) shows the icons and the Taka sign with no mis-encoded text on the page. backend/tests/frontendEncoding.test.js scans every frontend .js, .jsx and .mjs file for such sequences and checks the Taka sign; both tests fail on the previous file. One comment in src/StudentPortal.css has the same problem and is not rendered; left unchanged.
 
 Next: Phase 4 Course Selection and Enrollment.
+
+<!-- TRACKER-UPDATE-PHASE4-AS -->
+## Work Log — 2026-12-01 (Phase 4 completion, Block AS: course selection and enrollment; no migration)
+
+Sandbox as in Block AP. Students were admitted through the Phase 3 flow, then: student view (only the own department, the active year, courses already selected shown), submit (empty, other department course, course of another semester, other department semester, only already selected courses 409, already selected courses left out of a new request, second pending request 409), admin list, approve (bad id 400, unknown 404, twice 409), reject (reason over 500 characters 400, reason shown to the student, approved request 404), section allocation (missing body 400, section of another semester 400, full section 409, other section, clear), deactivating a section with students 409, and access for admin, teacher, student and no token.
+
+Defects found and fixed:
+- A student's course selection request was not written to the audit log; it now is (COURSE_SELECTION_REQUESTED, with the courses).
+- Approving a request did not check the student again: a student deactivated after asking was still given course selections and an active enrollment. Approval now refuses (409) when the student is no longer active and approved, or when a requested course is no longer offered in that semester for the student's department, and nothing is written.
+- Student Course Selection: after submitting, the courses already approved showed unticked (Selected subjects: 1), as if dropped; they now stay ticked next to the requested ones. The checkboxes now carry the course code and name for screen readers.
+- Test safety: with the audit entry added, courseSelectionDuplicates.test.js would have reached the real database through the audit logger; it now records audit writes in memory. The whole suite passes with the database unreachable, so npm test does not touch the live database.
+
+Evidence: sandbox HTTP 43/43 (40/43 before). Browser 11/11 (10/11 with the previous portal): the student requests a course at 390px, the admin approves on Course Requests, the student sees it approved, the admin allocates a section. Two new approval tests fail on the previous code.
+
+Observed, not changed: several active academic years (see section 5).
+
+Next: Phase 5 Teacher course and section assignment, profile approval and availability.

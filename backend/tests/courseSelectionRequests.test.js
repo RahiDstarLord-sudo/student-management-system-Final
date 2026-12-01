@@ -51,6 +51,8 @@ function createHarness({
   items = [{ course_id: 10 }, { course_id: 11 }],
   failAt = null,
   rejectAffectedRows = 1,
+  student = { department_id: 3, status: "Active", registration_status: "approved" },
+  validCourseIds = null,
 } = {}) {
   const state = {
     began: false,
@@ -77,6 +79,15 @@ function createHarness({
 
       if (normalized.startsWith("SELECT course_id FROM course_selection_request_items")) {
         return [items, []];
+      }
+
+      if (normalized.startsWith("SELECT department_id, status, registration_status FROM students")) {
+        return [student ? [student] : [], []];
+      }
+
+      if (normalized.startsWith("SELECT c.id FROM courses c")) {
+        const ids = validCourseIds || items.map((item) => item.course_id);
+        return [ids.map((id) => ({ id })), []];
       }
 
       if (normalized.startsWith("INSERT INTO course_selections")) {
@@ -290,4 +301,25 @@ test("returns 500 when rejection database query fails", async () => {
   }
 
   assert.equal(h.response.statusCode, 500);
+});
+
+test("refuses approval when the student is no longer active, without inserting anything", async () => {
+  const h = createHarness({ student: { department_id: 3, status: "Inactive", registration_status: "approved" } });
+
+  await controller.approveCourseSelectionRequest(h.req, h.response);
+
+  assert.equal(h.response.statusCode, 409);
+  assert.equal(h.state.rolledBack, true);
+  assert.equal(h.state.committed, false);
+  assert.equal(h.state.queries.filter((q) => q.sql.startsWith("INSERT")).length, 0);
+});
+
+test("refuses approval when a requested course is no longer offered in that semester", async () => {
+  const h = createHarness({ validCourseIds: [10] });
+
+  await controller.approveCourseSelectionRequest(h.req, h.response);
+
+  assert.equal(h.response.statusCode, 409);
+  assert.equal(h.state.rolledBack, true);
+  assert.equal(h.state.queries.filter((q) => q.sql.startsWith("INSERT")).length, 0);
 });
