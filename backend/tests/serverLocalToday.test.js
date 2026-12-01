@@ -28,7 +28,8 @@ test("teacher dashboard asks for today's classes with the server date and weekda
     assert.ok(todayQuery, "today's classes query");
     const today = localDate();
     const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${today}T00:00:00Z`).getUTCDay()];
-    assert.deepEqual(todayQuery.params, [7, today, weekday, today, today]);
+    assert.deepEqual(todayQuery.params, [7, today, weekday, today, today, today, today]);
+    assert.match(todayQuery.sql, /tay\.start_date <= \? AND tay\.end_date >= \?/, "a timetable counts only inside its academic year");
   } finally {
     db.promise = original;
   }

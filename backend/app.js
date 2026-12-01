@@ -14,6 +14,8 @@ const teacherRoutes = require("./src/routes/teacherRoutes");
 const teacherAvailabilityRoutes = require("./src/routes/teacherAvailabilityRoutes");
 const timetableRoutes = require("./src/routes/timetableRoutes");
 const timetableVersionRoutes = require("./src/routes/timetableVersionRoutes");
+const holidayRoutes = require("./src/routes/holidayRoutes");
+const workloadRoutes = require("./src/routes/workloadRoutes");
 const examinationRoutes = require("./src/routes/examinationRoutes");
 const examResultsWorkflowRoutes = require("./src/routes/examResultsWorkflowRoutes");
 const examMarksRoutes = require("./src/routes/examMarksRoutes");
@@ -91,6 +93,9 @@ app.use("/api", resultRoutes);
 app.use("/api", feeRoutes);
 app.use("/api/teachers", teacherRoutes);
 app.use("/api/teacher-availability", teacherAvailabilityRoutes);
+// Holiday calendar and teacher workload come before /api/timetable/:id.
+app.use("/api", holidayRoutes);
+app.use("/api", workloadRoutes);
 app.use("/api/timetable/versions", timetableVersionRoutes);
 app.use("/api/timetable", timetableRoutes);
 app.use("/api/examinations", examinationRoutes);

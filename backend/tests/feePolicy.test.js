@@ -3,6 +3,14 @@ const assert = require("node:assert/strict");
 const db = require("../src/config/db");
 const { createAdjustment } = require("../src/controllers/feeController");
 
+// The audit entry is written through db.query after the response. Without this stub a reachable
+// database (a developer's backend/.env) received a test audit row and its open pool kept the test
+// process from exiting.
+db.query = (sql, params, callback) => {
+  const cb = typeof params === "function" ? params : callback;
+  if (cb) cb(null, { insertId: 1, affectedRows: 1 });
+};
+
 // Fee policy (decided 2026-12-01): a waiver or discount may lower the charge to zero, also after the
 // invoice is paid; money paid above the charge is a credit; a refund returns at most that credit.
 function run(invoice, body) {

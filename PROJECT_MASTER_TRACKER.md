@@ -116,17 +116,17 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-22 | Section capacity validation | Implemented in controller | Capacity displayed | Migration 018 | Fake DB test passed | Create/Update + Publish tested | TESTING |
 | TIME-23 | Room capacity validation | Implemented in controller | Capacity displayed | Migration 018 | Fake DB test passed | Create/Update + Publish tested | TESTING |
 | TIME-24 | Lab-room compatibility | Implemented in controller | Room type selection | Migration 018 | Fake DB test passed | Create/Update + Publish tested | TESTING |
-| TIME-25 | Academic calendar/holiday validation | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
-| TIME-26 | Teacher workload limits | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
+| TIME-25 | Academic calendar/holiday validation | academic_holidays (college-wide, first and last day, type); admin CRUD /api/timetable/holidays; /api/my/holidays for every role; attendance refused and exam paper refused on a holiday; teacher dashboard shows the holiday and no classes; student upcoming classes skip holidays | Timetable > Holiday calendar; teacher and student portals list upcoming holidays | Migration 033 | Sandbox HTTP + browser (Block BI) | timetableCalendarWorkload.test.js, teacherDashboard.test.js | VERIFIED IN SANDBOX |
+| TIME-26 | Teacher workload limits | Weekly hours per teacher: own limit (teachers.max_weekly_hours) or college default (system_settings timetable.teacher_max_weekly_hours, 20); counts the version and other published timetables, only in the weeks a class runs; checked on entry create/update and on publish | Timetable > Teacher workload (load, limit, Set limit, college default) | Migration 033 | Sandbox HTTP + browser (Block BI) | timetableCalendarWorkload.test.js | VERIFIED IN SANDBOX |
 | TIME-27 | Admin timetable dashboard | Implemented | Admin timetable UI | Existing schema | Browser (sandbox): versions and published classes shown (Block AU) | Browser | VERIFIED IN SANDBOX |
 | TIME-28 | Weekly timetable builder | Partial evidence | Admin timetable UI | Existing schema | Not fully tested | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-29 | Recurring schedules | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
 | TIME-30 | Drag-and-drop | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
-| TIME-31 | Copy/bulk scheduling | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
+| TIME-31 | Copy/bulk scheduling | Copy a semester's timetable into a Draft of another academic year: day, time, course, room, session kept; dates dropped; sections matched by code; teacher kept only with an assignment in the new year; inactive room cleared; report returned | New timetable > Copy classes from | Existing schema | Sandbox HTTP + browser (Block BI) | timetableCalendarWorkload.test.js | VERIFIED IN SANDBOX |
 | TIME-32 | Auto timetable generation | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
-| TIME-33 | PDF export | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
+| TIME-33 | PDF export | Browser print dialog, Save as PDF (no new dependency) | Print / PDF on admin, teacher and student timetables | N/A | Browser (Block BI) | Browser | VERIFIED IN SANDBOX |
 | TIME-34 | Excel export | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
-| TIME-35 | Print view | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
+| TIME-35 | Print view | src/timetablePrint.js: A4 landscape weekly grid, days Saturday first, holidays listed | Print / PDF on admin, teacher and student timetables | N/A | Browser (Block BI) | Browser | VERIFIED IN SANDBOX |
 | TIME-36 | Teacher timetable | Implemented | Teacher portal | Existing schema | Sandbox HTTP + browser: own classes only (Block AU) | Sandbox | VERIFIED IN SANDBOX |
 | TIME-37 | Teacher reschedule requests | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
 | TIME-38 | Student timetable | Implemented (department-scoped) | StudentPortal, fits 390px | Existing schema | Sandbox HTTP + browser: published classes of selected courses only; drafts and archived versions hidden (Block AU) | SQL shape test + sandbox | VERIFIED IN SANDBOX |
@@ -198,7 +198,8 @@ P2 - structure and hygiene
 - Fee policy (decided 2026-12-01, Block BH): a waiver or discount may lower the charge to zero, also on a paid invoice; money paid above the charge is a credit, shown on the invoice; a refund returns at most the credit and never reopens a balance (a payment reversal is not supported). Still open: invoices for students who are not active, and due dates in the past.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
-P3 - plan items not started: responsive layout check (Phase 13), exports and print views, recurring and bulk scheduling, academic calendar validation, teacher workload limits, timetable notifications.
+P3 - plan items not started: responsive layout check (Phase 13), Excel export, recurring scheduling, drag-and-drop, automatic generation, reschedule requests, timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
+- Timetable assumptions (Block BI, Claude's choice, to confirm): college default 20 teaching hours a week; holidays are college-wide (not per department); attendance already taken inside a new holiday is kept and only reported; printed routine starts on Saturday.
 
 ## 6. Duplicate and Cleanup Register
 
@@ -211,7 +212,7 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–032, sequential, 32 SQL files; 001–031 applied on the live database (2026-11-29), 032 applied with the Phase 11 leave block after approval. Next new migration must be 033. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
+Current source inventory: 001–033, sequential, 33 SQL files (033 added in Block BI: academic_holidays, teachers.max_weekly_hours, one system_settings row; additive); 001–031 applied on the live database (2026-11-29), 032 applied with the Phase 11 leave block after approval. Next new migration must be 034. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
 Migration 025: drops the duplicate attendance unique key. 026 and 027: sixteen missing foreign keys after read-only orphan scans.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
@@ -301,9 +302,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 15 Production readiness in Block BF (see the BF work log): all fifteen phases of the master plan have been worked through.
+Block BI: timetable features (holiday calendar, teacher workload limit, copy a semester timetable, print/PDF); migration 033.
 
 LAST VERIFIED RESULT:
+- Block BI: backend suite 300/300 (also with a reachable database: no rows written), production build passed; sandbox HTTP 63/63 on MariaDB 10.11 with migration 033; browser screenshots of admin, teacher and student pages at 1440px and 390px (no side scroll).
 - Block BH: backend suite 288/288 (database unreachable), production build passed; sandbox fee policy 9/9 and Phase 10 70/70 (updated for the policy); per-ID registration limits checked live.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
@@ -1136,3 +1138,27 @@ Fees (backend/src/controllers/feeController.js, src/FeeAdjustments.jsx, src/App.
 Registration limits (backend/src/middleware/perIdRateLimit.js): verify and submit allow 5 attempts per registration ID and 100 per address in 15 minutes. Live: 12 different IDs from one address all reached the controller; the sixth attempt for one ID was refused.
 
 Tests: publishedResults.test.js (15), feePolicy.test.js (3), registrationLimits.test.js (3). No stored mark, invoice or payment was changed; published results are recalculated with the new weights when they are read.
+
+<!-- TRACKER-UPDATE-BI -->
+## Work Log — 2026-12-02 (Block BI: holiday calendar, teacher workload limit, copy a semester timetable, print/PDF; migration 033)
+
+Requested (user, 2026-12-01): the four timetable features, all of them.
+
+Migration 033 (additive, idempotent): table academic_holidays (title, type, first and last day, notes, creator); column teachers.max_weekly_hours (NULL = college default); system_settings row timetable.teacher_max_weekly_hours = 20. Before it runs, the code treats the calendar as empty and applies no limit, so nothing breaks between the pull and the migration.
+
+Holiday calendar (backend/src/controllers/holidayController.js, src/utils/holidayCalendar.js, routes/holidayRoutes.js): administrator list, add, edit, delete under timetable.manage; GET /api/my/holidays for any signed-in user (last 14 days and next 180). Name up to 150 characters, type Public holiday / College holiday / Semester break / Other, real dates in order, at most 120 days, duplicates refused. Effects: teacher attendance refused on a holiday; examination paper refused on a holiday; teacher dashboard shows holidayToday with no classes and no attendance tasks; student upcoming classes move past a holiday. Attendance already taken inside a new holiday is kept and its count is reported.
+
+Teacher workload (src/utils/teacherWorkload.js, controllers/workloadController.js, routes/workloadRoutes.js): weekly load = class hours of the draft plus other published timetables, counted only in the weeks a class runs (its dates, and always inside its academic year). Entry create and update answer 409 teacher_workload above the limit (an edit that does not raise the load is allowed); publish lists every teacher over the limit. GET /api/timetable/workload?version_id, PUT /api/timetable/workload/default, PUT /api/timetable/workload/teachers/:id; all audited.
+
+Copy a semester timetable (timetableVersionController.carryForwardEntries): a Draft may copy a version of the same department and semester from another academic year. Dates dropped, sections matched by code in the new year, teacher kept only with an active assignment for the course in the new year (teacher_course_id recalculated), inactive room cleared; copy_report returned and shown.
+
+Defect fixed: a published timetable had no year boundary. A class without dates overlapped every other year, so last year's published timetable blocked this year's rooms and teachers (a copied 2025 timetable could not be published in 2026: 3 conflicts on the old code, 0 now), and last year's classes appeared in the teacher's timetable and today's classes. The published overlap rule, workload, teacher timetable, teacher dashboard and the attendance weekday check now use the timetable's academic year dates.
+
+Print/PDF (src/timetablePrint.js): A4 landscape weekly grid with the holidays, from admin Timetable, teacher My timetable and student Class routine; the browser's print dialog saves a PDF. No new dependency.
+
+Frontend: Timetable page tabs Weekly schedule / Teacher workload / Holiday calendar; New timetable > Copy classes from; workload conflicts named in the publish list. Teacher portal: holiday note on the dashboard, upcoming holidays, Print / PDF, attendance date on a holiday shows a notice and Save is disabled. Student portal: upcoming holidays and Print / PDF.
+
+Test hygiene: feePolicy.test.js (Block BH) wrote an audit row through db.query and kept the test process open when backend/.env pointed at a reachable database; db.query is now stubbed there. The full suite now writes nothing to a reachable database (checked row counts before and after).
+
+Evidence: backend 300/300; build passed; sandbox HTTP 63/63 (validation, roles, holiday effects, limits with dated classes, publish refusal, cross-year copy and publish); browser at 1440px and 390px. Tests: timetableCalendarWorkload.test.js (11), teacherDashboard.test.js (+1), serverLocalToday.test.js, routeAccess.test.js updated.
+

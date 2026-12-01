@@ -843,13 +843,15 @@ function getMyTeacherTimetable(req, res) {
      LEFT JOIN courses c ON c.id = tt.course_id
      LEFT JOIN sections sec ON sec.id = tt.section_id
      LEFT JOIN timetable_versions tv ON tv.id = tt.version_id
+     LEFT JOIN academic_years tay ON tay.id = tv.academic_year_id
      WHERE tt.teacher_id = ?
        AND (tt.version_id IS NULL OR tv.status = 'published')
+       AND (tt.version_id IS NULL OR (tay.start_date <= ? AND tay.end_date >= ?))
        AND (tt.effective_from IS NULL OR tt.effective_from <= ?)
        AND (tt.effective_until IS NULL OR tt.effective_until >= ?)
      ORDER BY FIELD(tt.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'),
               tt.start_time ASC`,
-    [req.teacher.id, localDate(), localDate()],
+    [req.teacher.id, localDate(), localDate(), localDate(), localDate()],
     (err, rows) => {
       if (err) {
         console.error("Teacher timetable error:", err);

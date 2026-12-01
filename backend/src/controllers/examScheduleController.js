@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 const { isRealDate } = require("../utils/dateUtils");
+const { findHolidayOn } = require("../utils/holidayCalendar");
 
 // Examination schedule (date, time, room, section per examination course), eligible students
 // and participation records.
@@ -120,6 +121,10 @@ async function validateSchedule(conn, body, scheduleId = null) {
   }
   if (examDate < course.start_date || examDate > course.end_date) {
     return { status: 400, error: `The date must fall within the examination period (${course.start_date} to ${course.end_date}).` };
+  }
+  const holiday = await findHolidayOn(conn, examDate);
+  if (holiday) {
+    return { status: 400, error: `${examDate} is a holiday (${holiday.title}). Choose another date for this paper.` };
   }
 
   if (sectionId !== null) {

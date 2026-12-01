@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import "./StudentPortal.css";
 import { API_ORIGIN } from "./services/apiConfig";
 import { printReceipt } from "./feeReceipt";
+import { printTimetable } from "./timetablePrint";
 import { getAttendanceSummary, getCurrentSemester, getFeeSummary, getSelectedCourseIds, getUpcomingClasses, getUpcomingExams } from "./studentDashboardData.mjs";
 import { AnnouncementList, NotificationList } from "./NotificationCenter";
 
@@ -169,6 +170,15 @@ function StudentPortal({ user, onLogout }) {
   const [timetable, setTimetable] = useState([]);
   const [timetableLoading, setTimetableLoading] = useState(true);
   const [timetableError, setTimetableError] = useState("");
+  const [holidays, setHolidays] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api("/api/my/holidays")
+      .then((data) => { if (active) setHolidays(Array.isArray(data?.holidays) ? data.holidays : []); })
+      .catch(() => { if (active) setHolidays([]); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -307,12 +317,12 @@ function StudentPortal({ user, onLogout }) {
       </nav>
 
       <main className="sp-content">
-        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} timetable={timetable} timetableLoading={timetableLoading} timetableError={timetableError} />}
+        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} timetable={timetable} timetableLoading={timetableLoading} timetableError={timetableError} holidays={holidays} />}
         {tab === "Profile" && <ProfileTab student={student} courses={courses} />}
         {tab === "Course Selection" && <CourseSelectionTab />}
         {tab === "Attendance" && <AttendanceTab />}
         {tab === "Results" && <ResultsTab student={student} />}
-        {tab === "Timetable" && <TimetableTab timetable={timetable} loading={timetableLoading} error={timetableError} />}
+        {tab === "Timetable" && <TimetableTab timetable={timetable} loading={timetableLoading} error={timetableError} holidays={holidays} student={student} />}
         {tab === "Exams" && <ExamsTab student={student} courses={courses} />}
         {tab === "Leave" && <LeaveTab />}
         {tab === "Library" && <LibraryTab />}
@@ -593,7 +603,7 @@ function CourseSelectionTab() {
 /* ---------- Tabs ---------- */
 
 /* BLOCK-AK-STUDENT-DASHBOARD */
-function DashboardTab({ student, goTo, courses, timetable, timetableLoading, timetableError }) {
+function DashboardTab({ student, goTo, courses, timetable, timetableLoading, timetableError, holidays = [] }) {
   const dashboardTimetable = Array.isArray(timetable) ? timetable : [];
   const [dashboard, setDashboard] = useState({ selection: null, exams: [], fees: [], notifications: null, attendance: [], results: [] });
   const [dashboardErrors, setDashboardErrors] = useState({});
@@ -642,7 +652,7 @@ function DashboardTab({ student, goTo, courses, timetable, timetableLoading, tim
   const currentSemester = getCurrentSemester(semesters, dashboardTimetable);
   const sectionNames = [...new Set(dashboardTimetable.map((entry) => entry.section_code || entry.section_name).filter(Boolean))];
   const currentSection = sectionNames.length === 1 ? sectionNames[0] : sectionNames.length > 1 ? "Multiple sections" : "Not available";
-  const upcomingClasses = getUpcomingClasses(dashboardTimetable, new Date(), 5);
+  const upcomingClasses = getUpcomingClasses(dashboardTimetable, new Date(), 5, holidays);
   const attendance = getAttendanceSummary(dashboard.attendance);
   const upcomingExams = getUpcomingExams(dashboard.exams, new Date(), 5);
   const allUpcomingExams = getUpcomingExams(dashboard.exams, new Date(), Number.MAX_SAFE_INTEGER);
@@ -1255,8 +1265,26 @@ function ResultsTab({ student }) {
 }
 
 
-function TimetableTab({ timetable = [], loading = false, error = "" }) {
+function TimetableTab({ timetable = [], loading = false, error = "", holidays = [], student = null }) {
   const entries = Array.isArray(timetable) ? timetable : [];
+  const [printError, setPrintError] = useState("");
+  const now = new Date();
+  const todayValue = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const upcomingHolidays = (Array.isArray(holidays) ? holidays : []).filter((h) => h.end_date >= todayValue).slice(0, 6);
+  const holidayDates = (h) => {
+    const fmt = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    return h.start_date === h.end_date ? fmt(h.start_date) : `${fmt(h.start_date)} – ${fmt(h.end_date)}`;
+  };
+  const printRoutine = () => {
+    const ok = printTimetable({
+      title: `${student?.name || "Student"} · Class routine`,
+      subtitle: [student?.id, entries[0]?.timetable_title].filter(Boolean).join(" · "),
+      entries,
+      holidays: upcomingHolidays,
+      show: ["teacher", "room", "section"],
+    });
+    setPrintError(ok ? "" : "The browser blocked the print window. Allow pop-ups for this site and try again.");
+  };
 
   const weekDays = [
     "Monday", "Tuesday", "Wednesday", "Thursday",
@@ -1283,7 +1311,11 @@ function TimetableTab({ timetable = [], loading = false, error = "" }) {
           <span className="sp-muted">
             {entries.length} {entries.length === 1 ? "class" : "classes"}
           </span>
+          {entries.length > 0 && (
+            <button type="button" className="sp-print-button" onClick={printRoutine}>Print / PDF</button>
+          )}
         </div>
+        {printError && <p className="sp-muted" role="alert">{printError}</p>}
 
         {!loading && !error && entries.length === 0 && (
           <div className="sp-empty-state" role="status">
@@ -1354,6 +1386,21 @@ function TimetableTab({ timetable = [], loading = false, error = "" }) {
           </div>
         )}
       </section>
+
+      {upcomingHolidays.length > 0 && (
+        <section className="sp-card sp-holiday-list">
+          <h3>Upcoming holidays</h3>
+          <ul>
+            {upcomingHolidays.map((h) => (
+              <li key={h.id}>
+                <span>{holidayDates(h)}</span>
+                <strong>{h.title}</strong>
+                <small>{h.holiday_type}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

@@ -12,7 +12,17 @@ export function getCurrentSemester(semesters = [], timetable = []) {
   return selected.length === 1 ? selected[0] : null;
 }
 
-export function getUpcomingClasses(timetable = [], now = new Date(), limit = 5) {
+const localYmd = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+// The holiday (from /my/holidays) that covers a date, or null.
+export function holidayOn(holidays = [], date) {
+  const day = typeof date === "string" ? date.slice(0, 10) : localYmd(date);
+  return (Array.isArray(holidays) ? holidays : []).find((h) => h.start_date <= day && h.end_date >= day) || null;
+}
+
+// The next class meetings. A meeting that falls on a college holiday is not held, so the class's
+// next meeting after the holiday is shown instead.
+export function getUpcomingClasses(timetable = [], now = new Date(), limit = 5, holidays = []) {
   const upcoming = [];
   for (const entry of timetable) {
     const day = DAY_INDEX[entry.day_of_week];
@@ -24,6 +34,9 @@ export function getUpcomingClasses(timetable = [], now = new Date(), limit = 5) 
     occurrence.setDate(occurrence.getDate() + daysAhead);
     occurrence.setHours(hour, minute, 0, 0);
     if (occurrence <= now) occurrence.setDate(occurrence.getDate() + 7);
+    for (let guard = 0; guard < 26 && holidayOn(holidays, occurrence); guard += 1) {
+      occurrence.setDate(occurrence.getDate() + 7);
+    }
     upcoming.push({ ...entry, upcomingAt: occurrence });
   }
   return upcoming.sort((a, b) => a.upcomingAt - b.upcomingAt).slice(0, limit);

@@ -12,7 +12,7 @@ db.query = (sql, params, cb) => {
   cb(null, []);
 };
 
-const SHARED = [/^\/courses$/, /^\/departments$/, /^\/semesters$/, /^\/registration\//, /^\/login$/, /^\/logout$/, /^\/change-password$/, /^\/messages\/:id\/(read|reply)$/, /^\/me(\/|$)/, /^\/my\/(notices|notifications)(\/|$)/];
+const SHARED = [/^\/courses$/, /^\/departments$/, /^\/semesters$/, /^\/registration\//, /^\/login$/, /^\/logout$/, /^\/change-password$/, /^\/messages\/:id\/(read|reply)$/, /^\/me(\/|$)/, /^\/my\/(notices|notifications|holidays)(\/|$)/];
 const ALLOWED = {
   student: [...SHARED, /^\/my\//, /^\/student\//],
   teacher: [...SHARED, /^\/teacher\//, /^\/dashboard\/teacher$/],

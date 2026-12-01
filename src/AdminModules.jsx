@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import "./AdminModules.css";
 import { API_BASE } from "./services/apiConfig";
 import ExamSchedulePanel from "./ExamSchedulePanel";
+import { printTimetable } from "./timetablePrint";
 
 const headers = () => ({
   Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
@@ -181,6 +182,311 @@ const emptySlot = {
   academic_year: "2026–2027"
 };
 
+// One line for the administrator after a Draft is created, with what a copy changed.
+function copyReportText(data, source) {
+  const copied = Number(data.copied_entries || 0);
+  if (!data.carried_forward) {
+    return copied ? `New timetable Draft created with ${copied} classes copied.` : "New timetable Draft created.";
+  }
+  const r = data.copy_report || {};
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : /(s|ss|x|ch|sh)$/.test(word) ? "es" : "s"}`;
+  const parts = [`New Draft created with ${plural(copied, "class")} copied from ${source?.year_name || "the earlier year"}.`];
+  parts.push(`Teachers: ${r.teachers_kept || 0} kept, ${r.teachers_cleared || 0} left empty (not assigned to the course this year).`);
+  if ((r.sections_matched || 0) + (r.sections_cleared || 0)) {
+    parts.push(`Sections: ${r.sections_matched || 0} matched by code, ${r.sections_cleared || 0} left empty.`);
+  }
+  if (r.rooms_cleared) parts.push(`${plural(r.rooms_cleared, "inactive room")} left empty.`);
+  parts.push("Fill the empty fields before publishing.");
+  return parts.join(" ");
+}
+
+const HOLIDAY_TYPES = ["Public holiday", "College holiday", "Semester break", "Other"];
+const emptyHoliday = { title: "", holiday_type: "Public holiday", start_date: "", end_date: "", notes: "" };
+const holidayRange = h => {
+  const fmt = d => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return h.start_date === h.end_date ? fmt(h.start_date) : `${fmt(h.start_date)} – ${fmt(h.end_date)}`;
+};
+const holidayLength = h => Math.round((Date.parse(`${h.end_date}T00:00:00Z`) - Date.parse(`${h.start_date}T00:00:00Z`)) / 86400000) + 1;
+const todayText = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+function HolidayCalendarPanel() {
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(String(thisYear));
+  const { items, loading, error, refresh } = useResource(`/timetable/holidays?year=${year}`);
+  const [modal, setModal] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyHoliday);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [formError, setFormError] = useState("");
+  const today = todayText();
+
+  const open = holiday => {
+    setEditing(holiday);
+    setForm(holiday ? { ...emptyHoliday, ...holiday, notes: holiday.notes || "" } : emptyHoliday);
+    setFormError("");
+    setModal(true);
+  };
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setFormError("");
+    try {
+      const response = await fetch(`${API_BASE}/timetable/holidays${editing ? `/${editing.id}` : ""}`, {
+        method: editing ? "PUT" : "POST",
+        headers: headers(),
+        body: JSON.stringify({ ...form, end_date: form.end_date || form.start_date })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save the holiday.");
+      setModal(false);
+      await refresh();
+      const recorded = Number(data.recorded_attendance_sessions || 0);
+      setNotice(`${data.holiday.title} ${editing ? "updated" : "added"} (${data.days} day${data.days === 1 ? "" : "s"}).` +
+        (recorded ? ` Attendance was already taken for ${recorded} class${recorded === 1 ? "" : "es"} in these dates; it is kept. Review it in Attendance Reports if those classes did not take place.` : ""));
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(holiday) {
+    if (!window.confirm(`Remove ${holiday.title} from the calendar? Classes will be held on these dates again.`)) return;
+    try {
+      const response = await fetch(`${API_BASE}/timetable/holidays/${holiday.id}`, { method: "DELETE", headers: headers() });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not remove the holiday.");
+      await refresh();
+      setNotice(`${holiday.title} removed.`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  }
+
+  const totalDays = items.reduce((sum, h) => sum + holidayLength(h), 0);
+
+  return (
+    <section className="module-panel">
+      <div className="module-toolbar">
+        <div>
+          <h3>Holiday calendar</h3>
+          <p>College-wide days without classes. Teachers cannot take class attendance and no examination paper can be set on these dates.</p>
+        </div>
+        <div className="module-row-actions tt-toolbar-actions">
+          <select className="module-search tt-year-select" value={year} onChange={e => setYear(e.target.value)} aria-label="Calendar year">
+            {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <button className="module-button module-button-primary" onClick={() => open(null)}>+ Add holiday</button>
+        </div>
+      </div>
+      {notice && <div className="module-notice">{notice}</div>}
+      {error && <div className="module-error">{error}</div>}
+      {loading ? <div className="module-loading">Loading holidays...</div> : items.length ? (
+        <>
+          <p className="tt-panel-note">{items.length} holiday{items.length === 1 ? "" : "s"} in {year} · {totalDays} day{totalDays === 1 ? "" : "s"} without classes</p>
+          <div className="module-table-wrap">
+            <table className="module-table">
+              <thead><tr><th>Dates</th><th>Holiday</th><th>Type</th><th>Days</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>
+                {items.map(h => {
+                  const state = h.end_date < today ? "Past" : h.start_date <= today ? "Today" : "Upcoming";
+                  return (
+                    <tr key={h.id}>
+                      <td><strong>{holidayRange(h)}</strong></td>
+                      <td><strong>{h.title}</strong>{h.notes && <small>{h.notes}</small>}</td>
+                      <td>{h.holiday_type}</td>
+                      <td>{holidayLength(h)}</td>
+                      <td><Status>{state === "Today" ? "Ongoing" : state === "Past" ? "Completed" : "Upcoming"}</Status></td>
+                      <td>
+                        <div className="module-row-actions">
+                          <button onClick={() => open(h)}>Edit</button>
+                          <button className="danger" onClick={() => remove(h)}>Delete</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <EmptyState title={`No holidays in ${year}`} message="Add public holidays, college holidays and semester breaks so the timetable, attendance and examinations skip them." />
+      )}
+
+      {modal && (
+        <Modal title={editing ? "Edit holiday" : "Add holiday"} onClose={() => setModal(false)}>
+          <form className="module-form" onSubmit={save}>
+            {formError && <div className="module-error">{formError}</div>}
+            <Field label="Name">
+              <input required maxLength="150" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. Victory Day" />
+            </Field>
+            <div className="module-form-grid">
+              <Field label="Type">
+                <select value={form.holiday_type} onChange={e => setForm({ ...form, holiday_type: e.target.value })}>
+                  {HOLIDAY_TYPES.map(t => <option key={t}>{t}</option>)}
+                </select>
+              </Field>
+              <span />
+              <Field label="First day">
+                <input type="date" required value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value, end_date: form.end_date && form.end_date < e.target.value ? e.target.value : form.end_date })} />
+              </Field>
+              <Field label="Last day (empty for one day)">
+                <input type="date" min={form.start_date || undefined} value={form.end_date} onChange={e => setForm({ ...form, end_date: e.target.value })} />
+              </Field>
+            </div>
+            <Field label="Notes (optional)">
+              <textarea rows="2" maxLength="500" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="e.g. Classes resume on 3 January" />
+            </Field>
+            <FormActions onCancel={() => setModal(false)} busy={busy} label={editing ? "Save holiday" : "Add holiday"} />
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function TeacherWorkloadPanel({ version, refreshKey }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [limitModal, setLimitModal] = useState(null); // { kind: "teacher", teacher } or { kind: "default" }
+  const [limitValue, setLimitValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!version) { setData(null); return; }
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/timetable/workload?version_id=${version.id}`, { headers: headers() });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not load teacher workload.");
+      setData(body);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [version?.id]);
+  useEffect(() => { load(); }, [load, refreshKey]);
+
+  const openLimit = target => {
+    setLimitModal(target);
+    setFormError("");
+    setLimitValue(target.kind === "default" ? String(data?.default_hours ?? "") : (target.teacher.own_limit == null ? "" : String(target.teacher.own_limit)));
+  };
+
+  async function saveLimit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setFormError("");
+    try {
+      const isDefault = limitModal.kind === "default";
+      const response = await fetch(
+        `${API_BASE}/timetable/workload/${isDefault ? "default" : `teachers/${limitModal.teacher.teacher_id}`}`,
+        { method: "PUT", headers: headers(), body: JSON.stringify(isDefault ? { hours: limitValue } : { max_weekly_hours: limitValue === "" ? null : limitValue }) }
+      );
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Could not save the limit.");
+      setLimitModal(null);
+      await load();
+      setNotice(isDefault
+        ? `College default set to ${body.default_hours} hours a week.`
+        : body.max_weekly_hours == null
+          ? `${limitModal.teacher.name} now follows the college default.`
+          : `${limitModal.teacher.name}'s limit set to ${body.max_weekly_hours} hours a week.`);
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const teachers = data?.teachers || [];
+  const over = teachers.filter(t => t.over_limit).length;
+
+  return (
+    <section className="module-panel">
+      <div className="module-toolbar">
+        <div>
+          <h3>Teacher workload</h3>
+          <p>Weekly teaching hours of each teacher in this timetable, with their classes in other published timetables. A class that takes a teacher over the limit cannot be saved or published.</p>
+        </div>
+        <div className="tt-default-limit">
+          <span>College default</span>
+          <strong>{data ? `${data.default_hours} h / week` : "—"}</strong>
+          <button className="module-text-button" onClick={() => openLimit({ kind: "default" })} disabled={!data}>Change</button>
+        </div>
+      </div>
+      {notice && <div className="module-notice">{notice}</div>}
+      {error && <div className="module-error">{error}</div>}
+      {!version ? (
+        <EmptyState title="Select a timetable version" message="Workload is shown for a versioned timetable." />
+      ) : loading && !data ? (
+        <div className="module-loading">Loading workload...</div>
+      ) : teachers.length ? (
+        <>
+          {over > 0 && <div className="module-error">{over} teacher{over === 1 ? " is" : "s are"} above the weekly limit. This timetable cannot be published until the load is reduced or the limit raised.</div>}
+          <div className="module-table-wrap">
+            <table className="module-table">
+              <thead><tr><th>Teacher</th><th>This timetable</th><th>Other timetables</th><th>Weekly total</th><th>Limit</th><th>Load</th><th>Actions</th></tr></thead>
+              <tbody>
+                {teachers.map(t => {
+                  const percent = t.limit ? Math.min(100, Math.round((t.weekly_hours / t.limit) * 100)) : 0;
+                  return (
+                    <tr key={t.teacher_id}>
+                      <td><strong>{t.name}</strong><small>{t.teacher_code}</small></td>
+                      <td>{t.version_hours} h</td>
+                      <td>{t.other_hours ? `${t.other_hours} h` : "—"}</td>
+                      <td><strong>{t.weekly_hours} h</strong></td>
+                      <td>{t.limit} h<small>{t.own_limit == null ? "College default" : "Own limit"}</small></td>
+                      <td>
+                        <div className={`tt-load ${t.over_limit ? "is-over" : percent >= 85 ? "is-near" : ""}`} title={`${percent}% of the limit`}>
+                          <span style={{ width: `${percent}%` }} />
+                        </div>
+                        <small className={t.over_limit ? "tt-over-text" : ""}>{t.over_limit ? "Over the limit" : `${percent}% of limit`}</small>
+                      </td>
+                      <td><div className="module-row-actions"><button onClick={() => openLimit({ kind: "teacher", teacher: t })}>Set limit</button></div></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <EmptyState title="No teachers in this timetable" message="Teachers appear here when classes with a teacher are added." />
+      )}
+
+      {limitModal && (
+        <Modal title={limitModal.kind === "default" ? "College default limit" : `Weekly limit for ${limitModal.teacher.name}`} onClose={() => setLimitModal(null)}>
+          <form className="module-form" onSubmit={saveLimit}>
+            {formError && <div className="module-error">{formError}</div>}
+            <Field label="Hours per week">
+              <input type="number" min="1" max="60" step="0.5" required={limitModal.kind === "default"} value={limitValue}
+                onChange={e => setLimitValue(e.target.value)} placeholder={limitModal.kind === "default" ? "e.g. 20" : `Empty: college default (${data?.default_hours} h)`} />
+            </Field>
+            <p className="module-field-hint">
+              {limitModal.kind === "default"
+                ? "Applies to every teacher without a limit of their own. Classes already saved are not changed; the limit is checked when a class is added or edited and when a timetable is published."
+                : "Leave empty to follow the college default. Classes already saved are not changed; the limit is checked when a class is added or edited and when a timetable is published."}
+            </p>
+            <FormActions onCancel={() => setLimitModal(null)} busy={busy} label="Save limit" />
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
 export function TimetablePage() {
   const [publishConflicts, setPublishConflicts] = useState([]);
   const [versions, setVersions] = useState([]);
@@ -203,6 +509,8 @@ export function TimetablePage() {
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptySlot);
+  const [view, setView] = useState("schedule");
+  const [copyFromId, setCopyFromId] = useState("");
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -476,6 +784,7 @@ export function TimetablePage() {
           department_id: Number(scope.department_id),
           academic_year_id: Number(scope.academic_year_id),
           semester_id: Number(scope.semester_id),
+          copy_from_version_id: copyFromId ? Number(copyFromId) : null,
           title: [department?.department_name, year?.year_name, semester?.semester_name, "Draft"].filter(Boolean).join(" ")
         })
       });
@@ -486,11 +795,38 @@ export function TimetablePage() {
       if (createdId) setSelectedVersionId(String(createdId));
       setScopeModal(false);
       setScope({ department_id: "", academic_year_id: "", semester_id: "" });
-      setNotice("New timetable Draft created.");
+      setCopyFromId("");
+      setNotice(copyReportText(data, versions.find(v => String(v.id) === String(copyFromId))));
     } catch (err) {
       setNotice(err.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function printSelected() {
+    let holidays = [];
+    try {
+      const response = await fetch(`${API_BASE}/timetable/holidays`, { headers: headers() });
+      const data = await response.json();
+      if (response.ok && Array.isArray(data)) {
+        const start = selectedVersion?.start_date || "0000-01-01";
+        const end = selectedVersion?.end_date || "9999-12-31";
+        holidays = data.filter(h => h.end_date >= start && h.start_date <= end);
+      }
+    } catch { /* the routine prints without the holiday list */ }
+    const title = selectedVersion
+      ? `${selectedVersion.department_name} · ${selectedVersion.semester_name} · ${selectedVersion.year_name}`
+      : "Legacy timetable";
+    const subtitle = selectedVersion
+      ? `Class routine, version ${selectedVersion.version_number} (${selectedVersion.status})${selectedVersion.title ? ` · ${selectedVersion.title}` : ""}`
+      : "Unversioned classes";
+    const entries = items.map(item => ({
+      ...item,
+      section_code: sections.find(sec => String(sec.id) === String(item.section_id))?.section_code || "",
+    }));
+    if (!printTimetable({ title, subtitle, entries, holidays })) {
+      setNotice("The browser blocked the print window. Allow pop-ups for this site and try again.");
     }
   }
 
@@ -572,6 +908,14 @@ export function TimetablePage() {
               title="Copy the selected version into a new Draft"
             >
               + New Draft
+            </button>
+            <button
+              className="module-button module-button-quiet"
+              onClick={printSelected}
+              disabled={!selectedVersionId || loading}
+              title="Open a printable weekly routine; choose Save as PDF in the print dialog for a PDF"
+            >
+              Print / PDF
             </button>
             <button
               className="module-button module-button-primary"
@@ -665,7 +1009,16 @@ export function TimetablePage() {
         <Stat label="Assigned rooms" value={new Set(items.map(x => x.room).filter(Boolean)).size} note="Unique classrooms" />
       </div>
 
-      <section className="module-panel">
+      <div className="module-tabs tt-view-tabs" role="tablist" aria-label="Timetable views">
+        {[["schedule", "Weekly schedule"], ["workload", "Teacher workload"], ["holidays", "Holiday calendar"]].map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>{label}</button>
+        ))}
+      </div>
+
+      {view === "workload" && <TeacherWorkloadPanel version={selectedVersion} refreshKey={items} />}
+      {view === "holidays" && <HolidayCalendarPanel />}
+
+      {view === "schedule" && <section className="module-panel">
         <div className="module-toolbar">
           <div>
             <h3>Weekly schedule</h3>
@@ -685,7 +1038,7 @@ export function TimetablePage() {
 
         {publishConflicts.length > 0 && (
           <div className="module-validation-list" role="alert">
-            <strong>Publishing blocked ? resolve these conflicts:</strong>
+            <strong>Publishing blocked: resolve these conflicts</strong>
             <ul>
               {publishConflicts.map((conflict, index) => (
                 <li key={index}>
@@ -698,6 +1051,10 @@ export function TimetablePage() {
                     ? "Laboratory session is assigned to a non-laboratory room."
                     : conflict.conflict_type === "lab_room_required"
                     ? "A laboratory room is required for this lab session."
+                    : conflict.conflict_type === "teacher_workload"
+                    ? `${conflict.teacher_name} would teach ${conflict.hours} hours a week; the limit is ${conflict.limit} hours. See Teacher workload.`
+                    : conflict.error
+                    ? conflict.error
                     : `Conflict: ${String(conflict.conflict_type || "validation error").replace(/_/g, " ")}.`}
                 </li>
               ))}
@@ -755,7 +1112,7 @@ export function TimetablePage() {
               : "There are no timetable entries in this version."}
           />
         )}
-      </section>
+      </section>}
 
       {modal && (
         <Modal
@@ -906,7 +1263,7 @@ export function TimetablePage() {
       )}
 
       {scopeModal && (
-        <Modal title="New timetable" onClose={() => setScopeModal(false)}>
+        <Modal title="New timetable" onClose={() => { setScopeModal(false); setCopyFromId(""); }}>
           <form className="module-form" onSubmit={createScopeDraft}>
             <div className="module-form-grid">
               <Field label="Department">
@@ -934,8 +1291,22 @@ export function TimetablePage() {
                     .map(s => <option key={s.id} value={s.id}>{s.semester_name}</option>)}
                 </select>
               </Field>
+              <Field label="Copy classes from (optional)">
+                <select value={copyFromId} disabled={!scope.semester_id}
+                  onChange={e => setCopyFromId(e.target.value)}>
+                  <option value="">{scope.semester_id ? "Start empty" : "Select semester first"}</option>
+                  {versions
+                    .filter(v => String(v.department_id) === String(scope.department_id) && String(v.semester_id) === String(scope.semester_id))
+                    .map(v => <option key={v.id} value={v.id}>{v.year_name} · version {v.version_number} · {v.status}</option>)}
+                </select>
+              </Field>
             </div>
-            <FormActions onCancel={() => setScopeModal(false)} busy={busy} label="Create Draft" />
+            {copyFromId && String(versions.find(v => String(v.id) === String(copyFromId))?.academic_year_id) !== String(scope.academic_year_id) && (
+              <p className="module-field-hint">
+                Classes keep their day, time, course, room and session type. Dates are dropped, sections are matched by code in the new year, and a teacher stays only if assigned to the course in the new year. Check the copied classes before publishing.
+              </p>
+            )}
+            <FormActions onCancel={() => { setScopeModal(false); setCopyFromId(""); }} busy={busy} label={copyFromId ? "Create Draft with copy" : "Create Draft"} />
           </form>
         </Modal>
       )}

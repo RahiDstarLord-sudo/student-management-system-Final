@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const { isRealDate } = require("../utils/dateUtils");
 const { writeAuditLog } = require("../utils/auditLogger");
+const { findHolidayOn } = require("../utils/holidayCalendar");
 
 const ATTENDANCE_STATUSES = ["Present", "Absent", "Late"];
 
@@ -44,9 +45,11 @@ const SCHEDULED_DAYS_SQL = `
   SELECT DISTINCT tt.day_of_week
   FROM timetable_entries tt
   INNER JOIN timetable_versions tv ON tv.id = tt.version_id AND tv.status = 'published'
+  INNER JOIN academic_years tay ON tay.id = tv.academic_year_id
   INNER JOIN teacher_courses tc ON tc.id = ?
   WHERE (tt.teacher_course_id = tc.id
          OR (tt.teacher_course_id IS NULL AND tt.teacher_id = tc.teacher_id AND tt.course_id = tc.course_id))
+    AND tay.start_date <= ? AND tay.end_date >= ?
     AND (tt.effective_from IS NULL OR tt.effective_from <= ?)
     AND (tt.effective_until IS NULL OR tt.effective_until >= ?)`;
 
@@ -375,8 +378,17 @@ async function saveTeacherAttendance(req, res) {
       return res.status(403).json({ error: "You can only record attendance for your own active course assignments" });
     }
 
+    // No classes are held on a college holiday, so no class attendance is taken.
+    const holiday = await findHolidayOn(connection, date);
+    if (holiday) {
+      return res.status(400).json({
+        error: `${date} is a holiday (${holiday.title}). Class attendance is not taken on a holiday.`,
+        holiday,
+      });
+    }
+
     const weekday = WEEKDAYS[new Date(date + "T00:00:00Z").getUTCDay()];
-    const [scheduledRows] = await connection.query(SCHEDULED_DAYS_SQL, [teacherCourseId, date, date]);
+    const [scheduledRows] = await connection.query(SCHEDULED_DAYS_SQL, [teacherCourseId, date, date, date, date]);
     if (scheduledRows.length && !scheduledRows.some((row) => row.day_of_week === weekday)) {
       return res.status(400).json({
         error: `This course has no class on ${weekday} in the published timetable.`,

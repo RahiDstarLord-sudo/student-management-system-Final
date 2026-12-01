@@ -2,6 +2,7 @@
 const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 const { validateEntryAssignment, findPublishedResourceConflict } = require("../utils/timetableRules");
+const { findWorkloadConflict } = require("../utils/teacherWorkload");
 
 function loadTimetable(req, res) {
   const requestedVersion = req.query.version_id;
@@ -513,6 +514,18 @@ async function createTimetable(req, res) {
       });
     }
 
+    const workloadConflict = await findWorkloadConflict(connection, v);
+    if (workloadConflict) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(409).json({
+        error: workloadConflict.error,
+        conflict: workloadConflict.type,
+        hours: workloadConflict.hours,
+        limit: workloadConflict.limit
+      });
+    }
+
     const [result] = await connection.query(
       `INSERT INTO timetable_entries
        (day_of_week, start_time, end_time, course_id, teacher_id,
@@ -697,6 +710,18 @@ async function updateTimetable(req, res) {
       return res.status(409).json({
         error: availabilityConflict.error,
         conflict: availabilityConflict.type
+      });
+    }
+
+    const workloadConflict = await findWorkloadConflict(connection, conflictValues, timetableId, oldValues);
+    if (workloadConflict) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(409).json({
+        error: workloadConflict.error,
+        conflict: workloadConflict.type,
+        hours: workloadConflict.hours,
+        limit: workloadConflict.limit
       });
     }
 

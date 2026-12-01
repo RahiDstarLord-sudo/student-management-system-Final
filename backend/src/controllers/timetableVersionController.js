@@ -1,5 +1,6 @@
 const db = require("../config/db");
-const { findPublishRuleConflicts } = require("../utils/timetableRules");
+const { findPublishRuleConflicts, validateEntryAssignment } = require("../utils/timetableRules");
+const { findWorkloadPublishConflicts } = require("../utils/teacherWorkload");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 async function getTimetableVersions(req, res) {
@@ -99,6 +100,10 @@ async function createTimetableVersion(req, res) {
       });
     }
 
+    // A draft copies a version of the same department and semester: of the same academic year
+    // (a new draft of the current timetable), or of an earlier or later year (the semester's
+    // timetable carried into another year).
+    let carryForward = false;
     if (copyFromId !== null) {
       const [sourceRows] = await connection.query(
         "SELECT id, department_id, academic_year_id, semester_id FROM timetable_versions WHERE id = ? LIMIT 1",
@@ -106,14 +111,14 @@ async function createTimetableVersion(req, res) {
       );
       if (!sourceRows.length ||
           Number(sourceRows[0].department_id) !== departmentId ||
-          Number(sourceRows[0].academic_year_id) !== academicYearId ||
           Number(sourceRows[0].semester_id) !== semesterId) {
         await connection.rollback();
         transactionStarted = false;
         return res.status(400).json({
-          error: "A draft can only copy a version of the same department, academic year and semester."
+          error: "A draft can only copy a timetable of the same department and semester."
         });
       }
+      carryForward = Number(sourceRows[0].academic_year_id) !== academicYearId;
     }
 
     const [numberRows] = await connection.query(
@@ -142,7 +147,17 @@ async function createTimetableVersion(req, res) {
     );
 
     let copiedEntries = 0;
-    if (copyFromId !== null) {
+    let copyReport = null;
+    if (copyFromId !== null && carryForward) {
+      copyReport = await carryForwardEntries(connection, {
+        sourceVersionId: copyFromId,
+        targetVersionId: result.insertId,
+        departmentId,
+        academicYearId,
+        semesterId,
+      });
+      copiedEntries = copyReport.copied_entries;
+    } else if (copyFromId !== null) {
       const [copyResult] = await connection.query(
         `INSERT INTO timetable_entries
           (day_of_week, start_time, end_time, course_id, teacher_id, room, semester, academic_year,
@@ -165,6 +180,8 @@ async function createTimetableVersion(req, res) {
       newValues: {
         copied_from_version_id: copyFromId,
         copied_entries: copiedEntries,
+        carried_forward: carryForward,
+        copy_report: copyReport,
         department_id: departmentId,
         academic_year_id: academicYearId,
         semester_id: semesterId,
@@ -178,6 +195,8 @@ async function createTimetableVersion(req, res) {
       success: true,
       message: "Draft timetable version created.",
       copied_entries: copiedEntries,
+      carried_forward: carryForward,
+      copy_report: copyReport,
       version: {
         id: result.insertId,
         department_id: departmentId,
@@ -211,6 +230,94 @@ async function createTimetableVersion(req, res) {
       connection.release();
     }
   }
+}
+
+// Copies a semester's classes from a timetable of another academic year into a new draft.
+// Day, time, course, room and session type are kept. Effective dates are dropped (they belong to
+// the other year). A section is matched by its code among the target year's sections of the same
+// department and semester, otherwise left empty. A teacher is kept only with an active assignment
+// to the course in the target year and semester; otherwise the class is copied without a teacher.
+// An inactive room is left empty (its name stays in the room text). The draft is checked in full
+// when it is published.
+async function carryForwardEntries(connection, { sourceVersionId, targetVersionId, departmentId, academicYearId, semesterId }) {
+  const [[year]] = await connection.query("SELECT year_name FROM academic_years WHERE id = ? LIMIT 1", [academicYearId]);
+  const [[semester]] = await connection.query("SELECT semester_name FROM semesters WHERE id = ? LIMIT 1", [semesterId]);
+  const [entries] = await connection.query(
+    `SELECT tt.*, sec.section_code AS source_section_code, r.status AS room_status
+     FROM timetable_entries tt
+     LEFT JOIN sections sec ON sec.id = tt.section_id
+     LEFT JOIN rooms r ON r.id = tt.room_id
+     WHERE tt.version_id = ? ORDER BY tt.id`,
+    [sourceVersionId]
+  );
+  const [targetSections] = await connection.query(
+    `SELECT s.id, s.section_code
+     FROM sections s
+     INNER JOIN batches b ON b.id = s.batch_id
+     INNER JOIN programs p ON p.id = b.program_id
+     WHERE s.semester_id = ? AND b.academic_year_id = ? AND p.department_id = ? AND LOWER(s.status) = 'active'`,
+    [semesterId, academicYearId, departmentId]
+  );
+  const sectionsByCode = new Map();
+  for (const section of targetSections) {
+    const code = String(section.section_code || "").trim().toLowerCase();
+    sectionsByCode.set(code, sectionsByCode.has(code) ? null : section.id); // ambiguous codes are not matched
+  }
+
+  const report = {
+    copied_entries: 0,
+    teachers_kept: 0,
+    teachers_cleared: 0,
+    sections_matched: 0,
+    sections_cleared: 0,
+    rooms_cleared: 0,
+    needs_review: [],
+  };
+
+  for (const entry of entries) {
+    let sectionId = null;
+    if (entry.section_id !== null) {
+      const match = sectionsByCode.get(String(entry.source_section_code || "").trim().toLowerCase());
+      if (match) { sectionId = match; report.sections_matched += 1; } else { report.sections_cleared += 1; }
+    }
+    let roomId = entry.room_id;
+    if (roomId !== null && String(entry.room_status || "").toLowerCase() !== "active") {
+      roomId = null;
+      report.rooms_cleared += 1;
+    }
+
+    const values = {
+      versionId: targetVersionId,
+      academicYear: year.year_name,
+      semester: semester.semester_name,
+      courseId: entry.course_id === null ? null : Number(entry.course_id),
+      teacherId: entry.teacher_id === null ? null : Number(entry.teacher_id),
+      sectionId,
+      effectiveFrom: null,
+      effectiveUntil: null,
+    };
+    let problem = await validateEntryAssignment(connection, values);
+    if (problem && values.teacherId !== null) {
+      values.teacherId = null;
+      problem = await validateEntryAssignment(connection, values);
+      report.teachers_cleared += 1;
+    } else if (values.teacherId !== null) {
+      report.teachers_kept += 1;
+    }
+    if (problem) report.needs_review.push({ source_entry_id: entry.id, error: problem.error });
+
+    await connection.query(
+      `INSERT INTO timetable_entries
+        (day_of_week, start_time, end_time, course_id, teacher_id, room, semester, academic_year,
+         version_id, teacher_course_id, section_id, room_id, effective_from, effective_until, session_type, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+      [entry.day_of_week, entry.start_time, entry.end_time, values.courseId, values.teacherId, entry.room,
+        semester.semester_name, year.year_name,
+        targetVersionId, values.teacherCourseId ?? null, sectionId, roomId, entry.session_type, entry.notes]
+    );
+    report.copied_entries += 1;
+  }
+  return report;
 }
 
 async function findPublishAvailabilityConflicts(connection, versionId) {
@@ -467,6 +574,16 @@ async function publishTimetableVersion(req, res) {
         conflicts: availabilityConflicts
       });
     }
+
+    const workloadConflicts = await findWorkloadPublishConflicts(connection, versionId);
+    if (workloadConflicts.length) {
+      await connection.rollback();
+      transactionStarted = false;
+      return res.status(409).json({
+        error: "Some teachers would teach more hours a week than their limit. Move classes to another teacher or raise the limit before publishing.",
+        conflicts: workloadConflicts
+      });
+    }
     await connection.query(
       `UPDATE timetable_versions
        SET status = 'archived', updated_by = ?
@@ -582,6 +699,7 @@ async function archiveTimetableVersion(req, res) {
 }
 
 module.exports = {
+  carryForwardEntries,
   getTimetableVersions,
   createTimetableVersion,
   publishTimetableVersion,

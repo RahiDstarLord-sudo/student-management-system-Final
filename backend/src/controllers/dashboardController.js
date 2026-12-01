@@ -1,6 +1,7 @@
 const db = require("../config/db");
 const { gradeForPercentage, GRADE_SCALE } = require("../utils/gradeScale");
 const { toCents, balanceCents, localToday, REDUCED_SQL, REFUNDED_SQL } = require("./feeController");
+const { findHolidayOn } = require("../utils/holidayCalendar");
 
 // Role dashboards. Every figure is counted from the database at request time; nothing is estimated.
 
@@ -221,6 +222,9 @@ async function getTeacherDashboard(req, res) {
   const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${today}T00:00:00Z`).getUTCDay()];
 
   try {
+    // On a college holiday no class is held, so today's classes and attendance tasks are empty.
+    const holidayToday = await findHolidayOn(q, today);
+
     const [assignmentRows] = await q.query(
       `SELECT c.id, tc.id AS assignmentId, c.course_code, c.course_name, c.credits,
               tc.academic_year_id, tc.semester_id, tc.section,
@@ -258,6 +262,7 @@ async function getTeacherDashboard(req, res) {
        INNER JOIN courses c ON c.id = tc.course_id
        LEFT JOIN sections sec ON sec.id = COALESCE(tt.section_id, tc.section_id)
        LEFT JOIN timetable_versions tv ON tv.id = tt.version_id
+       LEFT JOIN academic_years tay ON tay.id = tv.academic_year_id
        LEFT JOIN attendance_sessions ses
          ON ses.id = (
            SELECT MAX(ses2.id)
@@ -267,10 +272,11 @@ async function getTeacherDashboard(req, res) {
          )
        WHERE tt.day_of_week = ?
          AND (tt.version_id IS NULL OR tv.status = 'published')
+         AND (tt.version_id IS NULL OR (tay.start_date <= ? AND tay.end_date >= ?))
          AND (tt.effective_from IS NULL OR tt.effective_from <= ?)
          AND (tt.effective_until IS NULL OR tt.effective_until >= ?)
        ORDER BY tt.start_time ASC, c.course_code ASC`,
-      [teacherId, today, weekday, today, today]
+      [teacherId, today, weekday, today, today, today, today]
     );
 
     const [examRows] = await q.query(
@@ -321,7 +327,7 @@ async function getTeacherDashboard(req, res) {
       ...row,
       credits: row.credits == null ? null : Number(row.credits),
     }));
-    const todayClasses = todayRows.map((row) => ({
+    const todayClasses = (holidayToday ? [] : todayRows).map((row) => ({
       ...row,
       attendanceSessionId: row.attendanceSessionId || null,
       attendanceStatus: row.attendanceStatus || null,
@@ -353,6 +359,7 @@ async function getTeacherDashboard(req, res) {
         unreadNotifications: Number(unreadRows[0] && unreadRows[0].unread) || 0,
       },
       assignedCourses: courses,
+      holidayToday,
       todayClasses,
       attendanceTasks: Array.from(pendingAttendance.values()),
       examinationTasks: examRows,

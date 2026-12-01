@@ -106,15 +106,20 @@ async function validateEntryAssignment(connection, values) {
 // Teachers and rooms are shared across departments and semesters, so a class must not overlap
 // a class of another published timetable. The published version of the same department, year
 // and semester is replaced when this one is published, so it is not compared.
+// A timetable runs only inside its academic year: a class without dates runs from the year's
+// first day to its last, so last year's published timetable never blocks this year's rooms and
+// teachers (Block BI; before, a class without dates overlapped every year).
 const PUBLISHED_OVERLAP_SQL = `
   FROM timetable_entries b
   INNER JOIN timetable_versions tv ON tv.id = b.version_id AND tv.status = 'published'
+  INNER JOIN academic_years bay ON bay.id = tv.academic_year_id
   INNER JOIN timetable_versions cur ON cur.id = ?
+  INNER JOIN academic_years cay ON cay.id = cur.academic_year_id
   WHERE NOT (tv.department_id = cur.department_id AND tv.academic_year_id = cur.academic_year_id AND tv.semester_id = cur.semester_id)
     AND b.day_of_week = ?
     AND b.start_time < ? AND b.end_time > ?
-    AND (b.effective_until IS NULL OR ? IS NULL OR b.effective_until >= ?)
-    AND (b.effective_from IS NULL OR ? IS NULL OR b.effective_from <= ?)`;
+    AND COALESCE(b.effective_until, bay.end_date) >= COALESCE(?, cay.start_date)
+    AND COALESCE(b.effective_from, bay.start_date) <= COALESCE(?, cay.end_date)`;
 
 async function findPublishedResourceConflict(connection, values) {
   if (values.versionId === null || values.versionId === undefined) return null;
@@ -131,7 +136,7 @@ async function findPublishedResourceConflict(connection, values) {
          OR (? IS NOT NULL AND b.room_id = ?)
          OR (? IS NOT NULL AND b.room IS NOT NULL AND LOWER(TRIM(b.room)) = ?))
      LIMIT 1`,
-    [values.versionId, values.day, values.end, values.start, from, from, until, until,
+    [values.versionId, values.day, values.end, values.start, from, until,
       teacherId, teacherId, roomId, roomId, room, room]
   );
   if (!rows.length) return null;

@@ -5,6 +5,8 @@ import TeacherMarksPanel from "./TeacherMarksPanel";
 import TeacherMessagesPanel from "./TeacherMessagesPanel";
 import TeacherLeavePanel from "./TeacherLeavePanel";
 import { TeacherNoticesPanel } from "./NotificationCenter";
+import { printTimetable } from "./timetablePrint";
+import { holidayOn } from "./studentDashboardData.mjs";
 
 function localDateValue() {
   const now = new Date();
@@ -60,6 +62,7 @@ export default function TeacherPortal({ user, onLogout }) {
   const [timetable, setTimetable] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [teacherDashboard, setTeacherDashboard] = useState(null);
+  const [holidays, setHolidays] = useState([]);
 
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(localDateValue);
@@ -132,6 +135,15 @@ export default function TeacherPortal({ user, onLogout }) {
       setCourses(safeCourses);
       setStudents(Array.isArray(studentRows) ? studentRows : []);
       setTimetable(Array.isArray(timetableRows) ? timetableRows : []);
+
+      // Holidays are shown beside the timetable; the portal works without them.
+      try {
+        const holidayData = await apiRequest("/my/holidays");
+        setHolidays(Array.isArray(holidayData?.holidays) ? holidayData.holidays : []);
+      } catch (holidayError) {
+        if (holidayError.status === 401) throw holidayError;
+        setHolidays([]);
+      }
 
       setSelectedCourseId((current) => {
         if (
@@ -276,6 +288,25 @@ export default function TeacherPortal({ user, onLogout }) {
     } finally {
       setProfileSaving(false);
     }
+  }
+
+  const todayValue = localDateValue();
+  const upcomingHolidays = holidays.filter((holiday) => holiday.end_date >= todayValue).slice(0, 6);
+  const attendanceHoliday = holidayOn(holidays, attendanceDate);
+  const holidayDates = (holiday) => {
+    const fmt = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    return holiday.start_date === holiday.end_date ? fmt(holiday.start_date) : `${fmt(holiday.start_date)} – ${fmt(holiday.end_date)}`;
+  };
+
+  function printMyTimetable() {
+    const ok = printTimetable({
+      title: `${profile?.name || "Teacher"} · Teaching timetable`,
+      subtitle: [profile?.teacher_id, profile?.department].filter(Boolean).join(" · "),
+      entries: timetable,
+      holidays: upcomingHolidays,
+      show: ["section", "room"],
+    });
+    if (!ok) setError("The browser blocked the print window. Allow pop-ups for this site and try again.");
   }
 
   const timetableDays = [
@@ -487,7 +518,12 @@ export default function TeacherPortal({ user, onLogout }) {
                 <div className="teacher-dashboard-focus-grid">
                   <section className="teacher-panel">
                     <div className="teacher-panel-heading"><div><h2>Today's classes</h2><p>Published timetable sessions scheduled for today</p></div></div>
-                    {teacherDashboard.todayClasses.length ? (
+                    {teacherDashboard.holidayToday ? (
+                      <p className="teacher-holiday-note">
+                        <strong>Today is a holiday: {teacherDashboard.holidayToday.title}.</strong>
+                        <span>No classes are held and no attendance is taken today.</span>
+                      </p>
+                    ) : teacherDashboard.todayClasses.length ? (
                       <div className="teacher-dashboard-items">
                         {teacherDashboard.todayClasses.map((item) => (
                           <article className="teacher-dashboard-item" key={item.id}>
@@ -577,6 +613,11 @@ export default function TeacherPortal({ user, onLogout }) {
                     <h2>My timetable</h2>
                     <p>Your scheduled teaching sessions</p>
                   </div>
+                  {timetable.length > 0 && (
+                    <button type="button" className="teacher-print-button" onClick={printMyTimetable}>
+                      Print / PDF
+                    </button>
+                  )}
                 </div>
 
                 {timetable.length ? (
@@ -621,6 +662,21 @@ export default function TeacherPortal({ user, onLogout }) {
                   <p className="teacher-empty">
                     No timetable sessions have been assigned to you yet.
                   </p>
+                )}
+
+                {upcomingHolidays.length > 0 && (
+                  <div className="teacher-holiday-list">
+                    <h3>Upcoming holidays</h3>
+                    <ul>
+                      {upcomingHolidays.map((holiday) => (
+                        <li key={holiday.id}>
+                          <span>{holidayDates(holiday)}</span>
+                          <strong>{holiday.title}</strong>
+                          <small>{holiday.holiday_type}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </section>
             </div>
@@ -740,6 +796,12 @@ export default function TeacherPortal({ user, onLogout }) {
                 </div>
               </div>
 
+              {attendanceHoliday && (
+                <div className="teacher-alert teacher-alert-holiday" role="status">
+                  {attendanceDate} is a holiday ({attendanceHoliday.title}). Class attendance is not taken on a holiday.
+                </div>
+              )}
+
               <div className="teacher-attendance-summary">
                 <span>
                   Present: <strong>{attendanceCounts.present}</strong>
@@ -805,7 +867,7 @@ export default function TeacherPortal({ user, onLogout }) {
                     <button
                       type="button"
                       onClick={saveAttendance}
-                      disabled={saving}
+                      disabled={saving || Boolean(attendanceHoliday)}
                     >
                       {saving ? "Saving…" : "Save attendance"}
                     </button>
