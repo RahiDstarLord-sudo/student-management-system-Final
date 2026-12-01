@@ -890,4 +890,8 @@ module.exports = {
   updateTimetable,
   deleteTimetable,
   validateRoomAndSection,
+  findTimetableConflict,
+  findTeacherAvailabilityConflict,
+  acquireTimetableWriteLock,
+  releaseTimetableWriteLock,
 };

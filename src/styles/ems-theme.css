@@ -1269,3 +1269,48 @@ body.gf-ems :is(.teacher-holiday-list, .sp-holiday-list) li small { font-size: 1
 @media (max-width: 600px) {
   body.gf-ems :is(.teacher-holiday-list, .sp-holiday-list) li { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* Block BK: class change requests (teacher portal and admin timetable) */
+body.gf-ems .teacher-timetable-item { align-items: flex-start; }
+body.gf-ems .teacher-timetable-item > div:not(.teacher-time) { flex: 1; min-width: 0; }
+body.gf-ems .teacher-timetable-item > .teacher-task-status { margin-top: 0; align-self: center; }
+body.gf-ems .teacher-change-button, body.gf-ems .teacher-change-withdraw {
+  flex-shrink: 0; align-self: center; border: 1px solid var(--gf-line); border-radius: var(--gf-r-sm); background: #fff;
+  color: var(--gf-leaf); font: inherit; font-size: 12px; font-weight: 600; padding: 6px 10px; cursor: pointer;
+}
+body.gf-ems .teacher-change-button:hover { background: var(--gf-leaf-soft); }
+body.gf-ems .teacher-change-withdraw { margin-left: 8px; padding: 3px 8px; color: var(--gf-brick); }
+body.gf-ems .teacher-change-form {
+  display: grid; gap: 10px; margin: 4px 0 12px; padding: 14px; border: 1px solid var(--gf-line);
+  border-radius: var(--gf-r-md); background: var(--gf-mist);
+}
+body.gf-ems .teacher-change-form strong { font-size: 13px; color: var(--gf-ink); }
+body.gf-ems .teacher-change-form label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: var(--gf-text); }
+body.gf-ems .teacher-change-form :is(select, input, textarea) {
+  min-height: 36px; padding: 6px 10px; border: 1px solid var(--gf-line); border-radius: var(--gf-r-sm); background: #fff;
+  font: inherit; font-size: 13px; font-weight: 400; color: var(--gf-ink);
+}
+body.gf-ems .teacher-change-fields { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; }
+body.gf-ems .teacher-change-hint { margin: 0; font-size: 12px; color: var(--gf-muted); }
+body.gf-ems .teacher-change-actions { display: flex; justify-content: flex-end; gap: 8px; }
+body.gf-ems .teacher-change-actions button {
+  min-height: 34px; padding: 0 14px; border-radius: var(--gf-r-sm); border: 1px solid var(--gf-leaf);
+  background: var(--gf-leaf); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+body.gf-ems .teacher-change-actions .teacher-change-cancel { background: #fff; color: var(--gf-text); border-color: var(--gf-line); }
+body.gf-ems .teacher-change-notice { margin-top: 14px; }
+body.gf-ems .teacher-request-list li { grid-template-columns: 90px minmax(0, 1fr) auto; }
+body.gf-ems .teacher-request-list li span { color: var(--gf-leaf); }
+body.gf-ems .teacher-request-status { font-weight: 600; }
+body.gf-ems .teacher-request-status.is-approved { color: var(--gf-leaf) !important; }
+body.gf-ems .teacher-request-status.is-rejected { color: var(--gf-brick) !important; }
+body.gf-ems .teacher-request-status.is-pending { color: var(--gf-marigold-ink) !important; }
+body.gf-ems .tt-tab-count {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px;
+  border-radius: 999px; background: var(--gf-marigold); color: #fff; font-size: 12px; font-weight: 700;
+}
+@media (max-width: 600px) {
+  body.gf-ems .teacher-change-fields { grid-template-columns: 1fr; }
+  body.gf-ems .teacher-timetable-item { flex-wrap: wrap; }
+}
+body.gf-ems .tt-wrap-cell { white-space: normal; min-width: 180px; max-width: 280px; }

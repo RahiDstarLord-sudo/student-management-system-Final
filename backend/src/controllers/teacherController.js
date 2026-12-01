@@ -836,8 +836,8 @@ function getMyTeacherStudents(req, res) {
 
 function getMyTeacherTimetable(req, res) {
   db.query(
-    `SELECT tt.id, tt.day_of_week, tt.start_time, tt.end_time,
-            tt.room, tt.semester, tt.academic_year, tt.session_type,
+    `SELECT tt.id, tt.version_id, tt.day_of_week, tt.start_time, tt.end_time,
+            tt.room, tt.room_id, tt.semester, tt.academic_year, tt.session_type,
             c.course_code, c.course_name, sec.section_code
      FROM timetable_entries tt
      LEFT JOIN courses c ON c.id = tt.course_id

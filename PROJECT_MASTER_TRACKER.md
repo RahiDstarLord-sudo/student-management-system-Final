@@ -128,7 +128,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-34 | Excel export | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
 | TIME-35 | Print view | src/timetablePrint.js: A4 landscape weekly grid, days Saturday first, holidays listed | Print / PDF on admin, teacher and student timetables | N/A | Browser (Block BI) | Browser | VERIFIED IN SANDBOX |
 | TIME-36 | Teacher timetable | Implemented | Teacher portal | Existing schema | Sandbox HTTP + browser: own classes only (Block AU) | Sandbox | VERIFIED IN SANDBOX |
-| TIME-37 | Teacher reschedule requests | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
+| TIME-37 | Teacher reschedule requests | A teacher asks to move one class of a published timetable of the current year (day and time, with a reason); checked when sent; one waiting request per class; teacher can withdraw; administrator approves (class moves for every week after the entry checks, under the timetable lock) or rejects with a reason; teacher, the class's students and administrators are notified; audited | Teacher portal My timetable: Request change, My class change requests; admin Timetable > Change requests | Migration 034 (extends the unused 018 table) | Sandbox HTTP + browser (Block BK) | timetableChangeRequests.test.js | VERIFIED IN SANDBOX |
 | TIME-38 | Student timetable | Implemented (department-scoped) | StudentPortal, fits 390px | Existing schema | Sandbox HTTP + browser: published classes of selected courses only; drafts and archived versions hidden (Block AU) | SQL shape test + sandbox | VERIFIED IN SANDBOX |
 | TIME-39 | Enrollment-based filtering | Implemented in student timetable query (course selection + active enrollment + section) | N/A | Existing schema | Sandbox HTTP: a course not selected is not shown (Block AU) | Sandbox | VERIFIED IN SANDBOX |
 | TIME-40 | Timetable notifications | Publish notifies the version's teachers and the students who see it ("Timetable published", or "Timetable updated" when it replaces a published version); a holiday added, changed (name, type or dates) or removed is announced to every active teacher and student, unless it is already over; never blocks the change | Notifications in the teacher and student portals; counts in the admin notice | Existing schema (notifications) | Sandbox HTTP + browser (Block BJ) | timetableNotifications.test.js | VERIFIED IN SANDBOX |
@@ -198,7 +198,7 @@ P2 - structure and hygiene
 - Fee policy (decided 2026-12-01, Block BH): a waiver or discount may lower the charge to zero, also on a paid invoice; money paid above the charge is a credit, shown on the invoice; a refund returns at most the credit and never reopens a balance (a payment reversal is not supported). Still open: invoices for students who are not active, and due dates in the past.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
-P3 - plan items not started: responsive layout check (Phase 13), Excel export, recurring scheduling, drag-and-drop, automatic generation, reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
+P3 - plan items not started: responsive layout check (Phase 13), Excel export, recurring scheduling, drag-and-drop, automatic generation. Done in Block BK: teacher reschedule requests. Done in Block BJ: timetable notifications. Done in Block BI: holiday calendar, teacher workload limit, copy a semester timetable into another year, print/PDF.
 - Timetable assumptions (Block BI, Claude's choice, to confirm): college default 20 teaching hours a week; holidays are college-wide (not per department); attendance already taken inside a new holiday is kept and only reported; printed routine starts on Saturday.
 
 ## 6. Duplicate and Cleanup Register
@@ -212,7 +212,7 @@ Do not remove any file based on age or naming alone.
 ## 7. Database Change Register
 
 Migration directory: backend/database/migrations.
-Current source inventory: 001–033, sequential, 33 SQL files (033 added in Block BI: academic_holidays, teachers.max_weekly_hours, one system_settings row; additive); 001–031 applied on the live database (2026-11-29), 032 applied with the Phase 11 leave block after approval. Next new migration must be 034. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
+Current source inventory: 001–034, sequential, 34 SQL files (034 added in Block BK: seven nullable columns on timetable_change_requests; 033 added in Block BI: academic_holidays, teachers.max_weekly_hours, one system_settings row; additive); 001–031 applied on the live database (2026-11-29), 032 applied with the Phase 11 leave block after approval. Next new migration must be 035. Migration 028 (applied 2026-11-29): users.role ENUM narrowed to admin, student, teacher after a precheck found no other role.
 Migration 025: drops the duplicate attendance unique key. 026 and 027: sixteen missing foreign keys after read-only orphan scans.
 Migration 021: INSERT IGNORE of 11 module permissions (attendance, courses, departments, exam_marks, examinations, fees, leaves, messages, results.manage/publish, timetable) for the admin role.
 Migration 022: fee_invoices gains status (Active/Cancelled), cancelled_at, cancel_reason (ADD COLUMN IF NOT EXISTS). Existing invoices become Active.
@@ -302,9 +302,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Block BJ: timetable notifications (publish and holiday changes); no migration. Block BI applied on the user's PC 2026-12-02 (a74cfbf, migration 033 applied).
+Block BK: teacher requests to move a class; migration 034. Block BJ applied on the user's PC 2026-12-02 (3dca734).
 
 LAST VERIFIED RESULT:
+- Block BK: backend suite 308/308 (also with a reachable database: no rows written), production build passed; sandbox HTTP 73/73 (BI, BJ) and 27/27 (BK); request, approval and teacher view checked in the browser at 1440px and 390px.
 - Block BJ: backend suite 304/304, production build passed; sandbox HTTP 73/73; student notifications page checked in the browser.
 - Block BI: backend suite 300/300 (also with a reachable database: no rows written), production build passed; sandbox HTTP 63/63 on MariaDB 10.11 with migration 033; browser screenshots of admin, teacher and student pages at 1440px and 390px (no side scroll).
 - Block BH: backend suite 288/288 (database unreachable), production build passed; sandbox fee policy 9/9 and Phase 10 70/70 (updated for the policy); per-ID registration limits checked live.
@@ -1171,4 +1172,17 @@ Block BI ran on the user's PC: a74cfbf pushed, tests 300/300, migration 033 appl
 backend/src/utils/timetableNotify.js. Publishing a timetable version notifies, after the commit, the teachers with a class in it and the students who see it in their timetable (department of the version, a selected course with a class in it, active enrollment in its year and semester, active login). Title "Timetable published", or "Timetable updated" when it replaced a published version of the same scope. A holiday that has not ended is announced to every active teacher and student when it is added, when its name, type or dates change (a change of notes alone is not announced), and when it is removed ("Holiday cancelled ... classes are held"). Type Timetable or Holiday. A notification failure is logged and never undoes the change. Responses carry the counts (publish: notified.teachers and notified.students; holidays: notified), shown in the administrator's notice.
 
 Evidence: sandbox HTTP 73/73 (BI checks plus 10 for notifications: who is told, past holidays and notes-only edits not announced, a 2025 timetable not announced to a 2026 student). Tests: timetableNotifications.test.js (4). No schema or stored data change.
+
+<!-- TRACKER-UPDATE-BK -->
+## Work Log — 2026-12-02 (Block BK: teacher requests to move a class; migration 034)
+
+Block BJ ran on the user's PC: 3dca734 pushed, tests 304/304.
+
+Found: timetable_change_requests already existed (migration 018, baseline schema) with requested day, times and room, reason, lowercase status and reviewer, unused by any screen; Academic Structure already refuses to delete a room used by a pending request. A first draft of 034 with CREATE TABLE IF NOT EXISTS would have done nothing on that table; 034 instead adds seven nullable columns (version_id, teacher_id, current day, times, room id and room text) with keys and foreign keys. No existing row is changed.
+
+backend/src/controllers/timetableRequestController.js. Teacher (GET, POST /api/teachers/me/timetable-requests, DELETE .../:id): a class of their own in a published timetable of the current academic year; new day and time differ from now; reason 5-500 characters; one waiting request per class; the move is checked when sent (room and section, same-version clashes, other published timetables, availability, workload) so a move that cannot work is refused at once; administrators are notified. Withdraw while waiting. Administrator (GET /api/timetable/change-requests?status=, PATCH .../:id/approve, PATCH .../:id/reject, timetable.manage): approve under the timetable write lock, refused if the class was moved or its timetable replaced since, re-runs every check, then moves the class (day, times; room kept) for every week and notifies the teacher (with the note) and the students of that class (course selected, active enrollment, same section); reject needs a reason and notifies the teacher. Request, approval, rejection and withdrawal are audited. The class's old day, time and room stay on the request.
+
+Frontend: teacher My timetable has Request change per published class (inline form: day, start, end, reason), a "Change requested" mark, and My class change requests with status, review note and Withdraw. Admin Timetable has a Change requests tab with a pending count, status filter, and Approve or Reject with a note.
+
+Evidence: sandbox HTTP 27/27 (validation, own classes only, no second waiting request, an approval refused while the room is taken and then approved, the student timetable shows the new time, notifications, audit, reject, withdraw); browser flow teacher to admin; no side scroll at 390px. Tests: timetableChangeRequests.test.js (4).
 

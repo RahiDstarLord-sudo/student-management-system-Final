@@ -490,6 +490,103 @@ function TeacherWorkloadPanel({ version, refreshKey }) {
   );
 }
 
+function ChangeRequestsPanel({ onChanged }) {
+  const [status, setStatus] = useState("Pending");
+  const { items, loading, error, refresh } = useResource(`/timetable/change-requests${status === "All" ? "" : `?status=${status}`}`);
+  const [review, setReview] = useState(null); // { request, action }
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const open = (request, action) => { setReview({ request, action }); setNote(""); setFormError(""); };
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setFormError("");
+    try {
+      const response = await fetch(`${API_BASE}/timetable/change-requests/${review.request.id}/${review.action}`, {
+        method: "PATCH", headers: headers(), body: JSON.stringify({ review_note: note })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save the decision.");
+      setReview(null);
+      await refresh();
+      onChanged?.();
+      setNotice(review.action === "approve"
+        ? `Approved: ${review.request.course_code} moves from ${data.from} to ${data.to}. The teacher and ${data.notified_students} student${data.notified_students === 1 ? "" : "s"} were notified.`
+        : `Rejected. ${review.request.teacher_name} was notified.`);
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="module-panel">
+      <div className="module-toolbar">
+        <div>
+          <h3>Class change requests</h3>
+          <p>Teachers ask to move a class of a published timetable. Approving moves the class for every week, after the same checks as any timetable entry.</p>
+        </div>
+        <div className="module-tabs">
+          {["Pending", "Approved", "Rejected", "All"].map(s => <button key={s} className={status === s ? "active" : ""} onClick={() => setStatus(s)}>{s}</button>)}
+        </div>
+      </div>
+      {notice && <div className="module-notice">{notice}</div>}
+      {error && <div className="module-error">{error}</div>}
+      {loading ? <div className="module-loading">Loading requests...</div> : items.length ? (
+        <div className="module-table-wrap">
+          <table className="module-table">
+            <thead><tr><th>Teacher</th><th>Class</th><th>Now</th><th>Asked for</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              {items.map(r => (
+                <tr key={r.id}>
+                  <td><strong>{r.teacher_name}</strong><small>{r.created_at}</small></td>
+                  <td><strong>{r.course_code || "—"}</strong><small>{[r.course_name, r.section_code && `Section ${r.section_code}`].filter(Boolean).join(" · ")}</small></td>
+                  <td>{r.current_day ? <>{r.current_day}<small>{r.current_start}–{r.current_end}{r.current_room ? ` · ${r.current_room}` : ""}</small></> : "—"}</td>
+                  <td><strong>{r.proposed_day}</strong><small>{r.proposed_start}–{r.proposed_end}{r.proposed_room ? ` · ${r.proposed_room}` : ""}</small></td>
+                  <td className="tt-wrap-cell">{r.reason}{r.review_note && <small>Note: {r.review_note}</small>}</td>
+                  <td><Status>{r.status}</Status></td>
+                  <td>
+                    {r.status === "Pending" ? (
+                      <div className="module-row-actions">
+                        <button onClick={() => open(r, "approve")}>Approve</button>
+                        <button className="danger" onClick={() => open(r, "reject")}>Reject</button>
+                      </div>
+                    ) : <small>{r.reviewed_at || ""}</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState title={status === "Pending" ? "No requests waiting" : "No requests here"} message="Teachers send requests from My timetable in the teacher portal." />
+      )}
+
+      {review && (
+        <Modal title={review.action === "approve" ? "Approve class change" : "Reject class change"} onClose={() => setReview(null)}>
+          <form className="module-form" onSubmit={submit}>
+            {formError && <div className="module-error">{formError}</div>}
+            <p className="module-field-hint">
+              {review.request.teacher_name} · {review.request.course_code}: {review.request.current_day} {review.request.current_start}–{review.request.current_end} → {review.request.proposed_day} {review.request.proposed_start}–{review.request.proposed_end}
+            </p>
+            <Field label={review.action === "approve" ? "Note to the teacher (optional)" : "Reason for the teacher"}>
+              <textarea rows="3" maxLength="500" required={review.action === "reject"} minLength={review.action === "reject" ? 5 : undefined}
+                value={note} onChange={e => setNote(e.target.value)} />
+            </Field>
+            {review.action === "approve" && <p className="module-field-hint">The class moves in the published timetable now. The teacher and the class's students get a notification.</p>}
+            <FormActions onCancel={() => setReview(null)} busy={busy} label={review.action === "approve" ? "Approve and move" : "Reject request"} />
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
 export function TimetablePage() {
   const [publishConflicts, setPublishConflicts] = useState([]);
   const [versions, setVersions] = useState([]);
@@ -513,6 +610,15 @@ export function TimetablePage() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptySlot);
   const [view, setView] = useState("schedule");
+  const [pendingRequests, setPendingRequests] = useState(0);
+  const loadPendingCount = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE}/timetable/change-requests?status=Pending`, { headers: headers() });
+      const data = await response.json();
+      if (response.ok && Array.isArray(data)) setPendingRequests(data.length);
+    } catch { /* the tab works without the count */ }
+  }, []);
+  useEffect(() => { loadPendingCount(); }, [loadPendingCount]);
   const [copyFromId, setCopyFromId] = useState("");
 
   const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -1015,13 +1121,16 @@ export function TimetablePage() {
       </div>
 
       <div className="module-tabs tt-view-tabs" role="tablist" aria-label="Timetable views">
-        {[["schedule", "Weekly schedule"], ["workload", "Teacher workload"], ["holidays", "Holiday calendar"]].map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>{label}</button>
+        {[["schedule", "Weekly schedule"], ["workload", "Teacher workload"], ["holidays", "Holiday calendar"], ["requests", "Change requests"]].map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>
+            {label}{key === "requests" && pendingRequests > 0 && <span className="tt-tab-count">{pendingRequests}</span>}
+          </button>
         ))}
       </div>
 
       {view === "workload" && <TeacherWorkloadPanel version={selectedVersion} refreshKey={items} />}
       {view === "holidays" && <HolidayCalendarPanel />}
+      {view === "requests" && <ChangeRequestsPanel onChanged={() => { refreshEntries(); loadPendingCount(); }} />}
 
       {view === "schedule" && <section className="module-panel">
         <div className="module-toolbar">

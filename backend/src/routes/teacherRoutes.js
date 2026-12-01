@@ -36,6 +36,12 @@ const {
 } = require("../controllers/teacherLeaveController");
 
 const {
+  listMyRequests,
+  createMyRequest,
+  cancelMyRequest,
+} = require("../controllers/timetableRequestController");
+
+const {
   requireAuth,
   requireTeacher,
   requireRole,
@@ -53,6 +59,9 @@ router.get("/me", requireAuth, requireTeacher, getMyTeacherProfile);
 router.get("/me/courses", requireAuth, requireTeacher, getMyTeacherCourses);
 router.get("/me/students", requireAuth, requireTeacher, getMyTeacherStudents);
 router.get("/me/timetable", requireAuth, requireTeacher, getMyTeacherTimetable);
+router.get("/me/timetable-requests", requireAuth, requireTeacher, listMyRequests);
+router.post("/me/timetable-requests", requireAuth, requireTeacher, createMyRequest);
+router.delete("/me/timetable-requests/:id", requireAuth, requireTeacher, cancelMyRequest);
 router.get("/me/messages", requireAuth, requireTeacher, getMyTeacherMessages);
 router.post("/me/messages", requireAuth, requireTeacher, sendTeacherMessage);
 router.get("/me/leaves", requireAuth, requireTeacher, getMyTeacherLeaves);

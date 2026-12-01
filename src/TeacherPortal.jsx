@@ -63,6 +63,11 @@ export default function TeacherPortal({ user, onLogout }) {
   const [attendance, setAttendance] = useState([]);
   const [teacherDashboard, setTeacherDashboard] = useState(null);
   const [holidays, setHolidays] = useState([]);
+  const [changeRequests, setChangeRequests] = useState([]);
+  const [changeForm, setChangeForm] = useState(null); // { entry, day, start, end, reason }
+  const [changeBusy, setChangeBusy] = useState(false);
+  const [changeError, setChangeError] = useState("");
+  const [changeNotice, setChangeNotice] = useState("");
 
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [attendanceDate, setAttendanceDate] = useState(localDateValue);
@@ -135,6 +140,14 @@ export default function TeacherPortal({ user, onLogout }) {
       setCourses(safeCourses);
       setStudents(Array.isArray(studentRows) ? studentRows : []);
       setTimetable(Array.isArray(timetableRows) ? timetableRows : []);
+
+      try {
+        const requestRows = await apiRequest("/teachers/me/timetable-requests");
+        setChangeRequests(Array.isArray(requestRows) ? requestRows : []);
+      } catch (requestError) {
+        if (requestError.status === 401) throw requestError;
+        setChangeRequests([]);
+      }
 
       // Holidays are shown beside the timetable; the portal works without them.
       try {
@@ -297,6 +310,62 @@ export default function TeacherPortal({ user, onLogout }) {
     const fmt = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     return holiday.start_date === holiday.end_date ? fmt(holiday.start_date) : `${fmt(holiday.start_date)} – ${fmt(holiday.end_date)}`;
   };
+
+  const pendingFor = (entryId) => changeRequests.find((r) => r.timetable_entry_id === entryId && r.status === "Pending");
+
+  function openChange(item) {
+    setChangeError("");
+    setChangeNotice("");
+    setChangeForm({
+      entry: item,
+      day: item.day_of_week,
+      start: String(item.start_time).slice(0, 5),
+      end: String(item.end_time).slice(0, 5),
+      reason: "",
+    });
+  }
+
+  async function reloadChangeRequests() {
+    const rows = await apiRequest("/teachers/me/timetable-requests");
+    setChangeRequests(Array.isArray(rows) ? rows : []);
+  }
+
+  async function submitChange(event) {
+    event.preventDefault();
+    setChangeBusy(true);
+    setChangeError("");
+    try {
+      await apiRequest("/teachers/me/timetable-requests", {
+        method: "POST",
+        body: JSON.stringify({
+          timetable_entry_id: changeForm.entry.id,
+          proposed_day: changeForm.day,
+          proposed_start: changeForm.start,
+          proposed_end: changeForm.end,
+          reason: changeForm.reason,
+        }),
+      });
+      setChangeForm(null);
+      await reloadChangeRequests();
+      setChangeNotice("Request sent. The administrator will approve or reject it; you will get a notification.");
+    } catch (err) {
+      if (err.status === 401) { onLogoutRef.current?.(); return; }
+      setChangeError(err.message);
+    } finally {
+      setChangeBusy(false);
+    }
+  }
+
+  async function withdrawChange(request) {
+    if (!window.confirm("Withdraw this request?")) return;
+    try {
+      await apiRequest(`/teachers/me/timetable-requests/${request.id}`, { method: "DELETE" });
+      await reloadChangeRequests();
+      setChangeNotice("Request withdrawn.");
+    } catch (err) {
+      setChangeNotice(err.message);
+    }
+  }
 
   function printMyTimetable() {
     const ok = printTimetable({
@@ -634,10 +703,8 @@ export default function TeacherPortal({ user, onLogout }) {
                           <h3>{day}</h3>
 
                           {entries.map((item) => (
-                            <article
-                              className="teacher-timetable-item"
-                              key={item.id}
-                            >
+                            <React.Fragment key={item.id}>
+                            <article className="teacher-timetable-item">
                               <div className="teacher-time">
                                 {String(item.start_time).slice(0, 5)}–
                                 {String(item.end_time).slice(0, 5)}
@@ -652,7 +719,42 @@ export default function TeacherPortal({ user, onLogout }) {
                                   · {item.academic_year}
                                 </span>
                               </div>
+                              {item.version_id && (
+                                pendingFor(item.id)
+                                  ? <span className="teacher-task-status is-pending">Change requested</span>
+                                  : <button type="button" className="teacher-change-button" onClick={() => openChange(item)}>Request change</button>
+                              )}
                             </article>
+                            {changeForm && changeForm.entry.id === item.id && (
+                              <form className="teacher-change-form" onSubmit={submitChange}>
+                                <strong>Move {item.course_code} to</strong>
+                                {changeError && <div className="teacher-alert teacher-alert-error">{changeError}</div>}
+                                <div className="teacher-change-fields">
+                                  <label>Day
+                                    <select value={changeForm.day} onChange={(e) => setChangeForm({ ...changeForm, day: e.target.value })}>
+                                      {timetableDays.map((d) => <option key={d}>{d}</option>)}
+                                    </select>
+                                  </label>
+                                  <label>Start
+                                    <input type="time" required value={changeForm.start} onChange={(e) => setChangeForm({ ...changeForm, start: e.target.value })} />
+                                  </label>
+                                  <label>End
+                                    <input type="time" required value={changeForm.end} onChange={(e) => setChangeForm({ ...changeForm, end: e.target.value })} />
+                                  </label>
+                                </div>
+                                <label>Reason
+                                  <textarea required minLength="5" maxLength="500" rows="2" value={changeForm.reason}
+                                    onChange={(e) => setChangeForm({ ...changeForm, reason: e.target.value })}
+                                    placeholder="Why the class needs to move" />
+                                </label>
+                                <p className="teacher-change-hint">The class keeps its room. The move applies to every week once approved.</p>
+                                <div className="teacher-change-actions">
+                                  <button type="button" className="teacher-change-cancel" onClick={() => setChangeForm(null)}>Cancel</button>
+                                  <button type="submit" disabled={changeBusy}>{changeBusy ? "Sending..." : "Send request"}</button>
+                                </div>
+                              </form>
+                            )}
+                            </React.Fragment>
                           ))}
                         </div>
                       );
@@ -662,6 +764,29 @@ export default function TeacherPortal({ user, onLogout }) {
                   <p className="teacher-empty">
                     No timetable sessions have been assigned to you yet.
                   </p>
+                )}
+
+                {changeNotice && <div className="teacher-alert teacher-alert-success teacher-change-notice">{changeNotice}</div>}
+
+                {changeRequests.length > 0 && (
+                  <div className="teacher-holiday-list teacher-request-list">
+                    <h3>My class change requests</h3>
+                    <ul>
+                      {changeRequests.slice(0, 8).map((r) => (
+                        <li key={r.id}>
+                          <span>{r.course_code || "Class"}</span>
+                          <strong>
+                            {r.current_day} {r.current_start}–{r.current_end} → {r.proposed_day} {r.proposed_start}–{r.proposed_end}
+                            {r.review_note && <small> · {r.review_note}</small>}
+                          </strong>
+                          <small className={`teacher-request-status is-${String(r.status).toLowerCase()}`}>
+                            {r.status}
+                            {r.status === "Pending" && <button type="button" className="teacher-change-withdraw" onClick={() => withdrawChange(r)}>Withdraw</button>}
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 {upcomingHolidays.length > 0 && (
