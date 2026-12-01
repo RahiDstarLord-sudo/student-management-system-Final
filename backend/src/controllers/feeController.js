@@ -17,7 +17,10 @@ function localToday() {
 }
 const receiptNo = (paymentId) => `RCPT-${String(paymentId).padStart(6, "0")}`;
 
-// ---- adjustments: a waiver or discount lowers what is owed; a refund returns money paid
+// ---- adjustments (fee policy decided 2026-12-01): a waiver or discount lowers the amount charged,
+// down to zero, also on an invoice already paid (a scholarship after payment); money paid above the
+// amount charged is a credit, and a refund returns at most that credit, so the student never owes
+// again because of a refund.
 const REDUCED_SQL = "(SELECT COALESCE(SUM(a.amount), 0) FROM fee_adjustments a WHERE a.fee_id = f.id AND a.adjustment_type IN ('Waiver', 'Discount'))";
 const REFUNDED_SQL = "(SELECT COALESCE(SUM(a.amount), 0) FROM fee_adjustments a WHERE a.fee_id = f.id AND a.adjustment_type = 'Refund')";
 const ADJUSTMENT_TYPES = ["Waiver", "Discount", "Refund"];
@@ -51,14 +54,16 @@ async function createAdjustment(req, res) {
     const inv = rows[0];
     if (inv.status === "Cancelled") { await conn.rollback(); inTransaction = false; return res.status(409).json({ error: "A cancelled invoice cannot be adjusted" }); }
     const dueCents = balanceCents(inv.amount, inv.reduced, inv.paid, inv.refunded);
+    const chargedCents = toCents(inv.amount) - toCents(inv.reduced);
     const netPaidCents = toCents(inv.paid) - toCents(inv.refunded);
-    if (type !== "Refund" && toCents(amount) > dueCents) {
+    const creditCents = Math.max(0, netPaidCents - chargedCents);
+    if (type !== "Refund" && toCents(amount) > chargedCents) {
       await conn.rollback(); inTransaction = false;
-      return res.status(400).json({ error: `A ${type.toLowerCase()} cannot exceed the balance due (${(dueCents / 100).toFixed(2)})` });
+      return res.status(400).json({ error: `A ${type.toLowerCase()} cannot exceed the amount still charged (${(chargedCents / 100).toFixed(2)})` });
     }
-    if (type === "Refund" && toCents(amount) > netPaidCents) {
+    if (type === "Refund" && toCents(amount) > creditCents) {
       await conn.rollback(); inTransaction = false;
-      return res.status(400).json({ error: `A refund cannot exceed the amount paid (${(netPaidCents / 100).toFixed(2)})` });
+      return res.status(400).json({ error: `A refund can only return money paid above the amount charged (credit ${(creditCents / 100).toFixed(2)})` });
     }
     const [result] = await conn.query(
       "INSERT INTO fee_adjustments (fee_id, adjustment_type, amount, reason, adjusted_at, authorized_by) VALUES (?, ?, ?, ?, ?, ?)",
@@ -66,15 +71,18 @@ async function createAdjustment(req, res) {
     );
     await conn.commit();
     inTransaction = false;
-    const newDue = type === "Refund" ? dueCents + toCents(amount) : dueCents - toCents(amount);
+    const newCharged = type === "Refund" ? chargedCents : chargedCents - toCents(amount);
+    const newNetPaid = type === "Refund" ? netPaidCents - toCents(amount) : netPaidCents;
+    const newDue = Math.max(0, newCharged - newNetPaid);
+    const newCredit = Math.max(0, newNetPaid - newCharged);
     writeAuditLog(req, {
       action: "FEE_ADJUSTMENT_RECORDED",
       entityType: "fee_adjustment",
       entityId: result.insertId,
       oldValues: { feeId, invoiceNo: inv.invoice_no, studentId: inv.student_id, dueAmount: dueCents / 100 },
-      newValues: { feeId, type, amount: Number(amount), reason, dueAmount: newDue / 100 },
+      newValues: { feeId, type, amount: Number(amount), reason, dueAmount: newDue / 100, credit: newCredit / 100 },
     });
-    return res.status(201).json({ success: true, id: result.insertId, due: newDue / 100 });
+    return res.status(201).json({ success: true, id: result.insertId, due: newDue / 100, credit: newCredit / 100 });
   } catch (err) {
     if (inTransaction) await conn.rollback().catch(() => {});
     console.error("Fee adjustment error:", err);
@@ -436,6 +444,7 @@ function loadFeeInvoices(whereSql, params, res, errorMessage) {
             const refunded = Number(invoice.refunded_amount);
             const cancelled = invoice.invoice_status === "Cancelled";
             const due = cancelled ? 0 : balanceCents(amount, reduced, paid, refunded) / 100;
+            const credit = cancelled ? 0 : Math.max(0, (toCents(paid) - toCents(refunded)) - (toCents(amount) - toCents(reduced))) / 100;
 
             return {
               id: invoice.id,
@@ -446,6 +455,7 @@ function loadFeeInvoices(whereSql, params, res, errorMessage) {
               amount,
               paid,
               due,
+              credit,
               dueDate: invoice.due_date,
               notes: invoice.notes || "",
               cancelReason: invoice.cancel_reason || "",

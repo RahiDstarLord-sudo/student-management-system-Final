@@ -2500,7 +2500,7 @@ function FeeManagementPage({ students }) {
                         <td>{invoice.title}{invoice.feeType ? <div className="fee-muted">{invoice.feeType}</div> : null}{invoice.semester ? <div className="fee-muted">{invoice.academicYear} {"·"} {invoice.semester}</div> : null}{invoice.reduced > 0 ? <div className="fee-muted">Waived/discounted {"৳"}{bdt(invoice.reduced)}</div> : null}</td>
                         <td>৳{bdt(invoice.amount)}</td>
                         <td>৳{bdt(invoice.paid)}</td>
-                        <td>৳{bdt(invoice.due)}</td>
+                        <td>৳{bdt(invoice.due)}{invoice.credit > 0 ? <div className="fee-muted">Credit ৳{bdt(invoice.credit)} to refund</div> : null}</td>
                         <td>{invoice.dueDate}</td>
                         <td><span className={`fee-status fee-status-${invoice.status.toLowerCase()}`}>{invoice.status}</span>{invoice.isOverdue ? <div className="fee-muted" style={{ color: "#b42318" }}>Overdue</div> : null}</td>
                         <td>

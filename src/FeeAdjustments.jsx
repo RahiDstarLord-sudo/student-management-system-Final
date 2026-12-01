@@ -85,7 +85,11 @@ export function AdjustmentDialog({ invoice, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const netPaid = Number(invoice.paid || 0) - Number(invoice.refunded || 0);
-  const limit = form.type === "Refund" ? netPaid : Number(invoice.due || 0);
+  // Policy: a waiver or discount can lower the charge to zero (also after payment); a refund returns
+  // only the credit, the money paid above the amount charged.
+  const charged = Number(invoice.netAmount ?? invoice.amount ?? 0);
+  const credit = Number(invoice.credit || 0);
+  const limit = form.type === "Refund" ? credit : charged;
 
   async function submit(event) {
     event.preventDefault();
@@ -106,7 +110,7 @@ export function AdjustmentDialog({ invoice, onClose, onSaved }) {
     <div className="modal-backdrop" role="presentation">
       <section className="modal fee-payment-modal" role="dialog" aria-modal="true" aria-labelledby="fee-adjust-title">
         <div className="modal-heading">
-          <div><p className="eyebrow">INVOICE {invoice.invoiceNo}</p><h2 id="fee-adjust-title">Authorized adjustment</h2><span>Due {invoice.due.toFixed(2)} {"·"} Paid {netPaid.toFixed(2)}</span></div>
+          <div><p className="eyebrow">INVOICE {invoice.invoiceNo}</p><h2 id="fee-adjust-title">Authorized adjustment</h2><span>Charged {charged.toFixed(2)} {"·"} Paid {netPaid.toFixed(2)} {"·"} Due {invoice.due.toFixed(2)}{credit > 0 ? ` · Credit ${credit.toFixed(2)}` : ""}</span></div>
           <button className="modal-close" type="button" onClick={onClose}>{"×"}</button>
         </div>
         {error && <div className="fee-alert fee-alert-error">{error}</div>}
@@ -114,7 +118,7 @@ export function AdjustmentDialog({ invoice, onClose, onSaved }) {
           <label>Type<select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
             <option value="Waiver">Waiver (lowers the amount owed)</option>
             <option value="Discount">Discount (lowers the amount owed)</option>
-            <option value="Refund">Refund (returns money already paid)</option>
+            <option value="Refund">Refund (returns the credit: money paid above the charge)</option>
           </select></label>
           <label>Amount (BDT, at most {limit.toFixed(2)})<input required type="number" min="0.01" max={limit} step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
           <label>Reason (required)<textarea required minLength={5} maxLength={500} rows={3} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></label>

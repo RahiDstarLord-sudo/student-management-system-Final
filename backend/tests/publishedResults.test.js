@@ -37,17 +37,18 @@ const results = (data) => new Promise((resolve) => {
   withDb(data, () => getPublishedExamResults("GC-1", (err, rows) => { assert.equal(err, null); resolve(rows); }));
 });
 
-test("the course mark rule is Midterm 40% + Final 60% (institutional decision)", () => {
-  assert.deepEqual(COURSE_WEIGHTS, { Midterm: 0.4, Final: 0.6 });
+test("the course mark weights are Quiz 10%, Midterm 30%, Final 50%, Practical 10% (institutional decision)", () => {
+  assert.deepEqual(COURSE_WEIGHTS, { Quiz: 0.1, Midterm: 0.3, Final: 0.5, Practical: 0.1 });
   assert.equal(gradeForPercentage(80).grade, "A+");
   assert.equal(gradeForPercentage(79.99).grade, "A");
   assert.equal(gradeForPercentage(32.9).grade, "F");
 });
 
-test("Midterm and Final of one course become one course result counted in GPA", async () => {
+test("Midterm and Final only: their weights scale to 37.5% and 62.5%, one course result in GPA", async () => {
   const rows = await results({ marks: [exam("Midterm", 72), exam("Final", 30)] });
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].percentage, 46.8);
+  assert.equal(rows[0].percentage, 45.75);
+  assert.equal(rows[0].exam_name, "Midterm 37.5% + Final 62.5%");
   assert.equal(rows[0].grade, "C");
   assert.equal(rows[0].point, 2);
   assert.equal(rows[0].credit, 3);
@@ -82,7 +83,7 @@ test("a Final without a Midterm result is kept out of GPA", async () => {
 test("a student recorded Absent in the Midterm scores 0 for it", async () => {
   const rows = await results({ marks: [exam("Final", 90)], absent: [exam("Midterm", 0, { absent: 1 })] });
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].percentage, 54);
+  assert.equal(rows[0].percentage, 56.25);
   assert.equal(rows[0].in_gpa, true);
 });
 
@@ -91,11 +92,38 @@ test("a weighted mark below the weighted pass mark is Fail", async () => {
   assert.equal(rows[0].status, "Fail");
 });
 
-test("other examination types are shown but not counted in GPA", async () => {
-  const rows = await results({ marks: [exam("Quiz", 9, { max_marks: 10, pass_marks: 4 }), exam("Midterm", 60), exam("Final", 60)] });
-  const quiz = rows.find((row) => row.exam_name === "Quiz 2026");
-  assert.equal(quiz.in_gpa, false);
-  assert.equal(rows.filter((row) => row.in_gpa).length, 1);
+test("all four parts use their full weights", async () => {
+  const rows = await results({ marks: [
+    exam("Quiz", 9, { max_marks: 10, pass_marks: 4, start_date: "2026-09-01" }),
+    exam("Midterm", 60), exam("Final", 70), exam("Practical", 40, { max_marks: 50, pass_marks: 20, start_date: "2026-12-01" }),
+  ] });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].exam_name, "Quiz 10% + Midterm 30% + Final 50% + Practical 10%");
+  assert.equal(rows[0].percentage, 70); // 9 + 18 + 35 + 8
+  assert.equal(rows[0].in_gpa, true);
+});
+
+test("a Quiz without a Practical scales the remaining weights (Quiz 11.1%, Midterm 33.3%, Final 55.6%)", async () => {
+  const rows = await results({ marks: [exam("Quiz", 10, { max_marks: 10, pass_marks: 4, start_date: "2026-09-01" }), exam("Midterm", 50), exam("Final", 50)] });
+  assert.equal(rows[0].exam_name, "Quiz 11.1% + Midterm 33.3% + Final 55.6%");
+  assert.equal(rows[0].percentage, 55.56);
+});
+
+test("a published Supplementary replaces the Final", async () => {
+  const rows = await results({ marks: [exam("Midterm", 60), exam("Final", 20), exam("Supplementary", 70, { start_date: "2027-01-15" })] });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].exam_name, "Midterm 37.5% + Supplementary 62.5%");
+  assert.equal(rows[0].final_percentage, 70);
+  assert.equal(rows[0].supplementary, true);
+  assert.equal(rows[0].percentage, 66.25);
+  assert.equal(rows[0].status, "Pass");
+});
+
+test("Quiz or Practical alone never puts a course in GPA", async () => {
+  const rows = await results({ marks: [exam("Quiz", 8, { max_marks: 10, pass_marks: 4 }), exam("Midterm", 60)] });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].status, "Final pending");
+  assert.equal(rows[0].in_gpa, false);
 });
 
 test("my results combine earlier results with published course results", () => {

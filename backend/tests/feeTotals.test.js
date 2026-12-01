@@ -11,7 +11,7 @@ const createRes = () => ({ statusCode: 200, body: null, status(c) { this.statusC
 
 test("fee totals leave out cancelled invoices, waivers and refunds", async () => {
   const { getFeeSummary } = await data;
-  // 800 invoice, 200 discount, 600 paid, 100 refunded -> owes 100 again
+  // figures as the API returns them; the summary only adds them up
   assert.deepEqual(getFeeSummary([
     { amount: 800, netAmount: 600, paid: 600, refunded: 100, due: 100, status: "Partial" },
     { amount: 1000, netAmount: 1000, paid: 400.5, refunded: 0, due: 599.5, status: "Partial" },

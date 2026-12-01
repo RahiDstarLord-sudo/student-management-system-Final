@@ -3,13 +3,16 @@ const db = require("../config/db");
 // Same institutional grade scale already used by the result controllers.
 const { gradeForPercentage } = require("./gradeScale");
 
-// Course result rule (institutional decision, 2026-12-01): the course mark is
-// Midterm % x 0.40 + Final % x 0.60. A course enters GPA/CGPA only when its Final
-// is published; until then it is shown as "Final pending". A Final without a
-// published Midterm result is shown as "Midterm result missing" and stays out of
-// GPA. Other examination types (Quiz, Practical, Supplementary) are shown but are
-// not part of the course mark until a rule for them is decided.
-const COURSE_WEIGHTS = { Midterm: 0.4, Final: 0.6 };
+// Course result rule (institutional decisions, 2026-12-01):
+// - Weights: Quiz 10%, Midterm 30%, Final 50%, Practical 10%.
+// - A course with no published Quiz or Practical: the weights of the parts it has are scaled up to
+//   100% in the same proportion (Midterm and Final only: 37.5% and 62.5%).
+// - A published Supplementary examination replaces the Final.
+// - A course enters GPA/CGPA only when both its Midterm and its Final (or Supplementary) are
+//   published; until then it is shown as "Final pending" or "Midterm result missing".
+// - A student recorded Absent in a published examination scores 0 in it.
+const COURSE_WEIGHTS = { Quiz: 0.1, Midterm: 0.3, Final: 0.5, Practical: 0.1 };
+const COURSE_PARTS = ["Quiz", "Midterm", "Final", "Practical"];
 
 const RESULT_SQL = `
   SELECT c.id AS course_id, c.course_code, c.course_name, c.credits, er.marks, ec.max_marks, ec.pass_marks,
@@ -70,72 +73,74 @@ function examRow(row) {
   };
 }
 
-// Turns published examination rows into one row per course (Midterm and Final combined),
-// plus informational rows for other examination types.
+const pct = (n) => `${Number(n.toFixed(1))}%`;
+
+// Turns published examination rows into one row per course (all parts combined with the weights).
 function combineCourseResults(rows) {
   const groups = new Map();
   const others = [];
 
   for (const row of rows) {
     const item = examRow(row);
-    if (!COURSE_WEIGHTS[item.exam_type]) {
+    const type = item.exam_type === "Supplementary" ? "Supplementary" : item.exam_type;
+    if (!COURSE_WEIGHTS[type] && type !== "Supplementary") {
       others.push({ ...item, in_gpa: false, status: `${item.status} (not in GPA)` });
       continue;
     }
     const key = `${row.course_id}|${row.academic_year_id}|${item.semester}`;
-    const group = groups.get(key) || { Midterm: null, Final: null };
-    group[item.exam_type] = item; // rows are ordered by date: the latest examination of a type wins
+    const group = groups.get(key) || {};
+    group[type] = item; // rows are ordered by date: the latest examination of a type wins
     groups.set(key, group);
   }
 
   const courses = [];
-  for (const { Midterm: mid, Final: fin } of groups.values()) {
-    const base = fin || mid;
-    const common = { course_code: base.course_code, course_name: base.course_name, semester: base.semester, credit: base.credit };
+  for (const group of groups.values()) {
+    const parts = { Quiz: group.Quiz, Midterm: group.Midterm, Final: group.Supplementary || group.Final, Practical: group.Practical };
+    const base = parts.Final || parts.Midterm || parts.Quiz || parts.Practical;
+    const common = {
+      course_code: base.course_code, course_name: base.course_name, semester: base.semester, credit: base.credit,
+      quiz_percentage: parts.Quiz ? parts.Quiz.percentage : null,
+      midterm_percentage: parts.Midterm ? parts.Midterm.percentage : null,
+      final_percentage: parts.Final ? parts.Final.percentage : null,
+      practical_percentage: parts.Practical ? parts.Practical.percentage : null,
+      supplementary: Boolean(group.Supplementary),
+    };
 
-    if (mid && fin) {
-      const percentage = mid.percentage * COURSE_WEIGHTS.Midterm + fin.percentage * COURSE_WEIGHTS.Final;
-      const passPercentage = mid.pass_percentage * COURSE_WEIGHTS.Midterm + fin.pass_percentage * COURSE_WEIGHTS.Final;
+    if (parts.Midterm && parts.Final) {
+      const present = COURSE_PARTS.filter((name) => parts[name]);
+      const total = present.reduce((sum, name) => sum + COURSE_WEIGHTS[name], 0);
+      let percentage = 0, passPercentage = 0;
+      for (const name of present) {
+        const w = COURSE_WEIGHTS[name] / total;
+        percentage += parts[name].percentage * w;
+        passPercentage += parts[name].pass_percentage * w;
+      }
       const grade = gradeForPercentage(percentage);
+      const label = present
+        .map((name) => `${name === "Final" && group.Supplementary ? "Supplementary" : name} ${pct((COURSE_WEIGHTS[name] / total) * 100)}`)
+        .join(" + ");
       courses.push({
         ...common,
-        exam_name: "Midterm 40% + Final 60%",
+        exam_name: label,
         marks: round2(percentage),
         max_marks: 100,
         percentage: round2(percentage),
-        midterm_percentage: mid.percentage,
-        final_percentage: fin.percentage,
         grade: grade.grade,
         point: grade.point,
         status: percentage >= passPercentage ? "Pass" : "Fail",
         in_gpa: true,
       });
-    } else if (mid) {
-      courses.push({
-        ...common,
-        exam_name: mid.exam_name,
-        marks: mid.marks,
-        max_marks: mid.max_marks,
-        percentage: mid.percentage,
-        midterm_percentage: mid.percentage,
-        final_percentage: null,
-        grade: mid.grade,
-        point: mid.point,
-        status: "Final pending",
-        in_gpa: false,
-      });
     } else {
+      const shown = parts.Final || parts.Midterm || base;
       courses.push({
         ...common,
-        exam_name: fin.exam_name,
-        marks: fin.marks,
-        max_marks: fin.max_marks,
-        percentage: fin.percentage,
-        midterm_percentage: null,
-        final_percentage: fin.percentage,
-        grade: fin.grade,
-        point: fin.point,
-        status: "Midterm result missing",
+        exam_name: shown.exam_name,
+        marks: shown.marks,
+        max_marks: shown.max_marks,
+        percentage: shown.percentage,
+        grade: shown.grade,
+        point: shown.point,
+        status: parts.Final ? "Midterm result missing" : "Final pending",
         in_gpa: false,
       });
     }
@@ -157,4 +162,4 @@ function getPublishedExamResults(studentId, callback) {
   });
 }
 
-module.exports = { getPublishedExamResults, gradeForPercentage, combineCourseResults, COURSE_WEIGHTS };
+module.exports = { getPublishedExamResults, gradeForPercentage, combineCourseResults, COURSE_WEIGHTS, COURSE_PARTS };
