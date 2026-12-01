@@ -35,7 +35,7 @@ function getRegistrationOptions(req, res) {
   const queries = [
     `SELECT id, department_code, department_name FROM departments WHERE status = 'Active' ORDER BY department_name`,
     `SELECT c.id, c.course_code, c.course_name, c.department_id, c.semester_id, c.credits FROM courses c INNER JOIN departments d ON d.id = c.department_id AND d.status = 'Active' INNER JOIN semesters s ON s.id = c.semester_id AND s.department_id = c.department_id AND s.status = 'Active' ORDER BY c.course_code`,
-    `SELECT id, year_name, start_date, end_date FROM academic_years WHERE status = 'Active' ORDER BY start_date DESC`,
+    `SELECT id, year_name, DATE_FORMAT(start_date, '%Y-%m-%d') AS start_date, DATE_FORMAT(end_date, '%Y-%m-%d') AS end_date FROM academic_years WHERE status = 'Active' ORDER BY academic_years.start_date DESC`,
     `SELECT id, department_id, semester_number, semester_name FROM semesters WHERE status = 'Active' ORDER BY department_id, semester_number`,
   ];
 
@@ -582,6 +582,17 @@ function createApproveRegistrationHandler({ dbClient = db, auditLogger = writeAu
       }
 
       let teacherAcademicYearId = academicYearId;
+
+      if (teacherAcademicYearId) {
+        const [yearRows] = await connection.query(
+          "SELECT id FROM academic_years WHERE id = ? AND status = 'Active'",
+          [teacherAcademicYearId]
+        );
+        if (!yearRows.length) {
+          await connection.rollback();
+          return res.status(400).json({ error: "Select an active academic year for teacher course assignments" });
+        }
+      }
 
       if (courseIds.length && !teacherAcademicYearId) {
         const [activeYears] = await connection.query(

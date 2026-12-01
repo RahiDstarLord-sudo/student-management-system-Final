@@ -64,10 +64,10 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | ACAD-03 | Semester management | Duplicate number 409; active semester needs an active department; a semester in use cannot change department; deactivation fixed | Present in app | Existing schema | Sandbox HTTP | academicStructureRules.test.js | VERIFIED IN SANDBOX |
 | ACAD-04 | Academic year management | Dates returned as YYYY-MM-DD; calendar dates validated; update and deactivation fixed | Edit keeps dates in an Asia/Dhaka browser | Existing schema | Sandbox HTTP + browser | academicStructureRules.test.js | VERIFIED IN SANDBOX |
 | ACAD-05 | Academic year / semester permissions | Implemented | N/A | Migration 019 | Sandbox HTTP: teacher and student refused (403) on every manage route, allowed on semester and department lists; no token 401 | academicStructureRules + sandbox probe | VERIFIED IN SANDBOX |
-| STUD-01 | Student registration options | Verified in sandbox | Implemented | Existing academic data | Sandbox HTTP (work log Q) | Invalid input covered | TESTING |
-| STUD-02 | Registration verification | Verified in sandbox | Implemented | Activation codes | Sandbox HTTP: right code, wrong code, revoked ID | Invalid input covered | TESTING |
-| STUD-03 | Registration submission | Verified in sandbox | Implemented | Student/user/profile tables | Sandbox HTTP: submit, reused code, short password, course of another department | Invalid input covered | TESTING |
-| STUD-04 | Registration approval/rejection | Verified in sandbox | Admin page exists | Existing schema | Sandbox HTTP: approve, wrong semester, approve twice, reject, login refused before approval | Approval transaction tests | TESTING |
+| STUD-01 | Student registration options | Verified in sandbox; academic year dates as YYYY-MM-DD | Implemented | Existing academic data | Sandbox HTTP (Block AQ) | registrationOptionsAndTeacherYear.test.js | VERIFIED IN SANDBOX |
+| STUD-02 | Registration verification | Verified in sandbox (right, wrong, revoked, wrong type, lower-case input, per-IP limit) | Browser-verified in sandbox | Activation codes | Sandbox HTTP + browser (Block AQ) | Invalid input covered | VERIFIED IN SANDBOX |
+| STUD-03 | Registration submission | Verified in sandbox | Browser-verified in sandbox, also at 390px | Student/user/profile tables | Sandbox HTTP + browser (Block AQ) | Invalid input covered | VERIFIED IN SANDBOX |
+| STUD-04 | Registration approval/rejection | Verified in sandbox; teacher approval checks the academic year | Review dialog fills the semester of the chosen course | Existing schema | Sandbox HTTP 64/64 + browser 10/10 (Block AQ) | Approval transaction tests, registrationOptionsAndTeacherYear.test.js | VERIFIED IN SANDBOX |
 | STUD-05 | Student CRUD/profile | Implemented | Admin/student portal | Existing schema | Partial | Auth gate tested | IMPLEMENTED — NOT TESTED |
 | STUD-06 | Student course selection | Verified in sandbox | StudentPortal | Migration 020 | Sandbox HTTP: offered courses per semester, wrong department/semester 400, duplicate pending 409, already selected courses skipped | courseSelectionRequests, courseSelectionDuplicates tests | TESTING |
 | STUD-07 | Student section allocation | Implemented | Academic Structure page | student_enrollments.section_id | Partial | Input validation tests (2026-11-29) | IMPLEMENTED — NOT TESTED |
@@ -191,6 +191,7 @@ P1 - end-to-end workflows with live data (plan section 7)
 P2 - structure and hygiene
 - Two server entry points: backend/server.js runs startup DDL, backend/safe-api-server.js (used locally) does not; both load backend/app.js. fresh-install now builds the schema, so the startup DDL can be retired after review.
 - Backend root holds dev-only scripts that write or delete rows (capacity-*.js, create-capacity-test-data.js, publish-capacity-*.js, seed.js). Never run on the live database; moving them under backend/scripts/dev-only needs approval.
+- Public registration limits (Block AQ observation, not changed): verify and submit each allow 5 requests per IP in 15 minutes, counting successful ones. Students registering together behind one campus network share an IP, so the sixth is refused for 15 minutes; behind a reverse proxy every client shares the proxy IP unless trust proxy is set. Needs a decision before admission days (Phase 15 deployment review).
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
 P3 - plan items not started: responsive layout check (Phase 13), exports and print views, recurring and bulk scheduling, academic calendar validation, teacher workload limits, timetable notifications.
@@ -296,14 +297,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 2 Academic Structure completed in Block AP (see the AP work log).
+Phase 3 Student Admission and Registration completed in Block AQ (see the AQ work log).
 
 LAST VERIFIED RESULT:
-- Block AP: backend suite with academicStructureRules.test.js passed, production build passed, sandbox HTTP 67/67, sandbox browser 11/12; live academic data fix applied after APPLY (0 integrity rows).
+- Block AQ: backend suite 233/233, production build passed, sandbox HTTP 64/64, sandbox browser 10/10.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 3 Student Admission and Registration (STUD-01 to STUD-04): verify end to end in the sandbox and close its gaps, one module per block.
+Block AR: StudentPortal.jsx still shows mis-encoded text (navigation icons and the Taka sign in fee amounts) found during the AQ browser check; then Phase 4 Course Selection and Enrollment.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -892,3 +893,21 @@ Live database: live academic data fix applied after APPLY (0 integrity rows). Fa
 Live academic year dates were printed read-only for review: dates that start on the last day of a month or end one day early may have been shifted by earlier saves from the edit form. Correct them in Academic Structure > Academic Years if so.
 
 Next: Phase 3 Student Admission and Registration.
+
+<!-- TRACKER-UPDATE-PHASE3-AQ -->
+## Work Log — 2026-12-01 (Phase 3 completion, Block AQ: student and teacher admission; no migration)
+
+Sandbox as in Block AP (MariaDB 10.11, real API, Chrome, Asia/Dhaka). No live record was used.
+
+End to end: admin issues student and teacher IDs (401 without login, 403 for teacher and student); public verify (right code, lower-case input, wrong code, revoked ID, student ID used as teacher, missing fields); submit (short password, bad email, existing account email 409, course of another department, reused code); login refused before approval; approval (wrong semester for the course 400, missing year 400, unknown ID 404, second approval 409, reject after approval 409); the approved student signs in, reads /me with the year derived from the semester and is refused admin lists; teacher submit and approval with a course assignment; rejection blocks sign-in and reuse; one client is limited after 5 verify attempts.
+
+Defects found and fixed:
+- Teacher approval with an unknown or inactive academic year answered 500 from a foreign key error; it now answers 400 and rolls back.
+- GET /api/registration/options returned academic year dates as JavaScript Dates (shifted to the previous day in UTC); now YYYY-MM-DD, as in Block AP.
+- Registration review dialog: the semester did not follow the chosen course, so approving needed the admin to find the one semester the API accepts, and any other choice failed with 400. The semester now follows the course (also when the dialog opens with the requested course), and a single active academic year is preselected.
+
+Evidence: sandbox HTTP 64/64 (62/64 before the fixes). Browser 10/10 (7/10 with the previous dialog): admin generates an ID, the student registers on the public page at 390px, the admin approves from the dialog, the student reaches the portal. backend/tests/registrationOptionsAndTeacherYear.test.js: 3 tests; the two defect tests fail on the previous code.
+
+Observed, not changed: the per-IP limits on public registration (see section 5); StudentPortal.jsx mis-encoded navigation icons and Taka sign (Block AR).
+
+Next: Block AR, then Phase 4 Course Selection and Enrollment.

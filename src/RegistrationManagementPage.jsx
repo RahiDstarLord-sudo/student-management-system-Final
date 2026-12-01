@@ -72,8 +72,14 @@ export default function RegistrationManagementPage() {
     .filter((item) => !review.departmentId || String(item.department_id) === String(review.departmentId))
     .map((item) => ({ id: item.id, label: `${item.course_code} — ${item.course_name}` }));
   const yearOptions = options.academicYears.map((item) => ({ id: item.id, label: item.year_name }));
+  // A student is approved into the semester in which the chosen course is offered (the API checks this).
+  const courseSemesterId = (courseId) => {
+    const course = options.courses.find((item) => String(item.id) === String(courseId));
+    return course && course.semester_id ? String(course.semester_id) : "";
+  };
   const semesterOptions = options.semesters
     .filter((item) => !review.departmentId || String(item.department_id) === String(review.departmentId))
+    .filter((item) => !review.courseId || !courseSemesterId(review.courseId) || String(item.id) === courseSemesterId(review.courseId))
     .map((item) => ({ id: item.id, label: `Semester ${item.semester_number} — ${item.semester_name}` }));
   const filteredTeacherCourses = courseOptions.filter((item) => item.label.toLowerCase().includes(courseSearch.toLowerCase()));
 
@@ -117,8 +123,8 @@ export default function RegistrationManagementPage() {
     setReview({
       departmentId: matchingDepartment ? String(matchingDepartment.id) : "",
       courseId: matchingCourse ? String(matchingCourse.id) : "",
-      academicYearId: "",
-      semesterId: "",
+      academicYearId: options.academicYears.length === 1 ? String(options.academicYears[0].id) : "",
+      semesterId: matchingCourse && matchingCourse.semester_id ? String(matchingCourse.semester_id) : "",
       designation: item.designation || "Lecturer",
       courseIds: [],
     });
@@ -260,7 +266,7 @@ export default function RegistrationManagementPage() {
               <SearchableSelect label="Confirm department" options={departmentOptions} value={review.departmentId} onChange={(value) => setReview((current) => ({ ...current, departmentId: value, courseId: "", semesterId: "", courseIds: [] }))} required />
               {selected.type === "student" ? (
                 <>
-                  <SearchableSelect label="Assign course" options={courseOptions} value={review.courseId} onChange={(value) => setReview((current) => ({ ...current, courseId: value }))} required disabled={!review.departmentId} />
+                  <SearchableSelect label="Assign course" options={courseOptions} value={review.courseId} onChange={(value) => setReview((current) => ({ ...current, courseId: value, semesterId: courseSemesterId(value) || current.semesterId }))} required disabled={!review.departmentId} />
                   <SearchableSelect label="Academic session" options={yearOptions} value={review.academicYearId} onChange={(value) => setReview((current) => ({ ...current, academicYearId: value }))} required />
                   <SearchableSelect label="Semester" options={semesterOptions} value={review.semesterId} onChange={(value) => setReview((current) => ({ ...current, semesterId: value }))} required disabled={!review.departmentId} />
                 </>
