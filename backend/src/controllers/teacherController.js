@@ -1,5 +1,6 @@
 
 const db = require("../config/db");
+const { localDate } = require("../utils/dateUtils");
 const { writeAuditLog } = require("../utils/auditLogger");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
@@ -844,11 +845,11 @@ function getMyTeacherTimetable(req, res) {
      LEFT JOIN timetable_versions tv ON tv.id = tt.version_id
      WHERE tt.teacher_id = ?
        AND (tt.version_id IS NULL OR tv.status = 'published')
-       AND (tt.effective_from IS NULL OR tt.effective_from <= CURDATE())
-       AND (tt.effective_until IS NULL OR tt.effective_until >= CURDATE())
+       AND (tt.effective_from IS NULL OR tt.effective_from <= ?)
+       AND (tt.effective_until IS NULL OR tt.effective_until >= ?)
      ORDER BY FIELD(tt.day_of_week,'Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'),
               tt.start_time ASC`,
-    [req.teacher.id],
+    [req.teacher.id, localDate(), localDate()],
     (err, rows) => {
       if (err) {
         console.error("Teacher timetable error:", err);

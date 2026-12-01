@@ -215,6 +215,10 @@ async function getTeacherDashboard(req, res) {
   const teacherId = req.teacher.id;
   const userId = req.user.id;
   const q = db.promise();
+  // "Today" is the server's local date (as everywhere else in the API), not the database clock,
+  // which may run in UTC: between midnight and 06:00 in Dhaka a UTC database is still on yesterday.
+  const today = localToday();
+  const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${today}T00:00:00Z`).getUTCDay()];
 
   try {
     const [assignmentRows] = await q.query(
@@ -259,14 +263,14 @@ async function getTeacherDashboard(req, res) {
            SELECT MAX(ses2.id)
            FROM attendance_sessions ses2
            WHERE ses2.teacher_course_id = tc.id
-             AND ses2.attendance_date = CURDATE()
+             AND ses2.attendance_date = ?
          )
-       WHERE tt.day_of_week = DAYNAME(CURDATE())
+       WHERE tt.day_of_week = ?
          AND (tt.version_id IS NULL OR tv.status = 'published')
-         AND (tt.effective_from IS NULL OR tt.effective_from <= CURDATE())
-         AND (tt.effective_until IS NULL OR tt.effective_until >= CURDATE())
+         AND (tt.effective_from IS NULL OR tt.effective_from <= ?)
+         AND (tt.effective_until IS NULL OR tt.effective_until >= ?)
        ORDER BY tt.start_time ASC, c.course_code ASC`,
-      [teacherId]
+      [teacherId, today, weekday, today, today]
     );
 
     const [examRows] = await q.query(

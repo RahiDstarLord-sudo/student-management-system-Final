@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 
 const db = require("../src/config/db");
 const { getMyTimetable } = require("../src/controllers/studentTimetableController");
+const { localDate } = require("../src/utils/dateUtils");
 const { updateAllocation } = require("../src/controllers/studentSectionAllocationController");
 
 function createRes() {
@@ -42,7 +43,7 @@ test("student timetable only reads published versions of the student's own depar
     assert.match(captured.sql, /INNER JOIN students stu/);
     assert.match(captured.sql, /tv\.department_id\s*=\s*stu\.department_id/);
     assert.match(captured.sql, /tv\.status\s*=\s*'published'/);
-    assert.deepEqual(captured.params, ["GC-2026-001"]);
+    assert.deepEqual(captured.params, ["GC-2026-001", localDate(), localDate()]);
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.count, 0);
   } finally {

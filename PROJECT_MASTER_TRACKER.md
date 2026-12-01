@@ -84,9 +84,9 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | EXAM-04 | Result calculation/publication | Course mark = Midterm 40% + Final 60% (decided 2026-12-01); one result per course; GPA only after the Final | Student Results: one row per course, Final pending shown outside GPA, GPA -- when nothing counts | Migrations 014, 030 | Sandbox HTTP 49/49 + browser (Block AW) | publishedResults.test.js (11), resultApproval.test.js | VERIFIED IN SANDBOX |
 | FEE-01 | Fee/invoice management | Implemented (categories, invoices, two-decimal amounts, no future payments, receipts, semester fees, waivers/discounts/refunds, report; admin only) | Fees & Payments, Fee Reports, student Fees tab | Migrations 008, 022, 031 | Sandbox HTTP 70/70 + browser (Block AY) | feeRules.test.js, feeInvoiceCancel.test.js, feeTotals.test.js | VERIFIED IN SANDBOX |
 | LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification; admin page fixed in Block AZ (it went blank when a request existed) | Unit + sandbox HTTP 70/70 (Block AZ) + browser | VERIFIED IN SANDBOX |
-| DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
-| DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
-| DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
+| DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP 29/29 (Block BA: every figure recomputed with independent SQL; finance reconciles) | VERIFIED IN SANDBOX |
+| DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes (server date since Block BA), pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + sandbox HTTP (Block BA) + browser | VERIFIED IN SANDBOX |
+| DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Data-helper unit tests (fee totals since Block AY) + browser (Blocks AX, AY) | VERIFIED IN SANDBOX |
 | UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; StudentPortal encoding completed in Block AR (navigation icons, Taka sign) | No schema change | Route-level dynamic imports and readable Unicode labels; student portal checked in Chrome (sandbox) | frontendEncoding.test.js + backend suite + production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-03 | Campus Forest visual theme | Implemented (Block AX): forest sidebar, mist background, leaf actions, marigold for pending items, Bricolage Grotesque headings and Inter body text, split login page, sentence-case table headers, one heading per page | Admin, teacher and student portals at 1440px and 390px (sandbox, Chrome) | No schema change | src/styles/ems-theme.css scoped to body.gf-ems (remove the line in src/main.jsx to switch it off); self-hosted fonts from @fontsource-variable | Backend suite 250/250 + production build + screenshots | VERIFIED IN SANDBOX |
@@ -301,14 +301,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 11 Leave, announcements, notifications and messages verified and corrected in Block AZ (see the AZ work log).
+Phase 12 Dashboards verified and corrected in Block BA (see the BA work log).
 
 LAST VERIFIED RESULT:
-- Block AZ: backend suite 258/258 (database unreachable), production build passed, sandbox HTTP 70/70, admin Leave Requests, Messages and Announcements, student Leave and Messages, and the teacher portal checked in the browser.
+- Block BA: backend suite 261/261 (database unreachable, run in Asia/Dhaka and UTC), production build passed, sandbox HTTP 29/29 (dashboards) and 34/34 (timetable regression).
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 12 Dashboards and reporting: verify the admin, teacher and student dashboards and the reports against the sandbox data.
+Phase 13 Global UI/UX: remaining review of every page at desktop and mobile widths (theme from Block AX), then Phase 14 security and QA.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -1038,3 +1038,14 @@ Defects found and fixed:
 Tests: leaveRequestsPage.test.js (3); messaging.test.js adds the broadcast audience rule. No stored leave, notice, notification or message was changed.
 
 Next: Phase 12 dashboards and reporting.
+
+<!-- TRACKER-UPDATE-PHASE12-BA -->
+## Work Log — 2026-12-01 (Phase 12, Block BA: dashboards verified; today from the server clock; no migration)
+
+Sandbox (29/29 HTTP): admin dashboard refused to teacher, student and anonymous users; teacher dashboard refused to admin and student. Every admin figure was recomputed with independent SQL and matched: student and teacher totals and active counts, courses, attendance for the last 30 days, finance (invoiced, collected after refunds, waived or discounted, outstanding, overdue; invoiced minus reductions minus collected equals outstanding) and all six pending-approval counts. Teacher dashboard: assigned courses and sections, unread notifications, and today's published class for a teacher with a Tuesday class.
+
+Defect found and fixed: the teacher dashboard (today's classes and today's attendance sessions), the teacher timetable and the student timetable took "today" from the database clock (CURDATE()). A database in UTC (the sandbox; common on hosting) is still on the previous day between midnight and 06:00 in Dhaka, so a teacher would see the previous day's classes and attendance tasks. These queries now take the date from the API server, like the rest of the API (new localDate() in backend/src/utils/dateUtils.js).
+
+Tests: serverLocalToday.test.js (3); teacherDashboard, timetableRules and studentTimetableAllocation follow the new query form. The suite passes with the process in Asia/Dhaka and in UTC. No data was changed.
+
+Next: Phase 13 global UI/UX review, then Phase 14 security and QA.

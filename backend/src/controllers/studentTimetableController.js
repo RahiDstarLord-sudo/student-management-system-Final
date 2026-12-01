@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { localDate } = require("../utils/dateUtils");
 
 function getMyTimetable(req, res) {
   const studentId = req.user && req.user.studentId;
@@ -58,8 +59,8 @@ function getMyTimetable(req, res) {
           AND active_se.semester_id = cs.semester_id
           AND LOWER(active_se.status) = 'active'
       )
-      AND (tt.effective_from IS NULL OR tt.effective_from <= CURDATE())
-      AND (tt.effective_until IS NULL OR tt.effective_until >= CURDATE())
+      AND (tt.effective_from IS NULL OR tt.effective_from <= ?)
+      AND (tt.effective_until IS NULL OR tt.effective_until >= ?)
       AND (
         tt.section_id IS NULL
         OR EXISTS (
@@ -82,7 +83,8 @@ function getMyTimetable(req, res) {
       c.course_code ASC
   `;
 
-  db.query(sql, [studentId], (err, rows) => {
+  const today = localDate();
+  db.query(sql, [studentId, today, today], (err, rows) => {
     if (err) {
       console.error("Student timetable query failed:", err);
       return res.status(500).json({

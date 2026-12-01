@@ -70,7 +70,7 @@ test("teacher dashboard returns only the teacher's assignments, today's classes,
     assert.equal(res.body.notifications[0].isRead, false);
     assert.ok(calls.every((call) => call.params[0] === 7 || call.params[0] === 70));
     const timetableQuery = calls.find((call) => /FROM timetable_entries tt/.test(call.sql)).sql;
-    assert.match(timetableQuery, /DAYNAME\(CURDATE\(\)\)/);
+    assert.match(timetableQuery, /tt\.day_of_week = \?/);
     assert.match(timetableQuery, /tv\.status = 'published'/);
     assert.match(timetableQuery, /attendance_sessions/);
     const examQuery = calls.find((call) => /FROM exam_courses ec/.test(call.sql)).sql;

@@ -55,5 +55,5 @@ test("the teacher's own timetable shows only published (or unversioned) classes 
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "controllers", "teacherController.js"), "utf8");
   const fn = source.slice(source.indexOf("function getMyTeacherTimetable"));
   assert.match(fn, /tt\.version_id IS NULL OR tv\.status = 'published'/);
-  assert.match(fn, /tt\.effective_until IS NULL OR tt\.effective_until >= CURDATE\(\)/);
+  assert.match(fn, /tt\.effective_until IS NULL OR tt\.effective_until >= \?/);
 });
