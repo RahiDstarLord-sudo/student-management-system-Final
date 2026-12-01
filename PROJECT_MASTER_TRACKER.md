@@ -91,18 +91,18 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
-| TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Partial | Historical tests reported | IMPLEMENTED — NOT TESTED |
+| TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Sandbox HTTP 34/34 + browser 6/6 (Block AU) | timetableRules, timetableDraftsAndDates tests | VERIFIED IN SANDBOX |
 | TIME-02 | Transactional writes | Implemented in controller | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-03 | Teacher conflict prevention | Implemented (also across published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | TIME-04 | Room conflict prevention | Implemented (also across published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| TIME-05 | Section conflict prevention | Implemented historically | Conflict UI exists | Existing schema | Historical test reported | Historical PASS | IMPLEMENTED — NOT TESTED |
+| TIME-05 | Section conflict prevention | Implemented | Conflict UI exists | Existing schema | Sandbox HTTP: same section and time, other teacher 409 (Block AU) | timetableRules.test.js | VERIFIED IN SANDBOX |
 | TIME-06 | Date-range conflict prevention | Implemented (calendar dates inside the academic year) | Date fields in the entry form | Existing schema | Sandbox HTTP | timetableDraftsAndDates.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | TIME-07 | Draft version creation | Implemented (new scope, or copy of a version) | New timetable and New Draft | Migration 018 | Sandbox HTTP | timetableDraftsAndDates.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| TIME-08 | Version-scoped entries | Implemented | Admin UI exists | Migration 018 | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
-| TIME-09 | Draft editing protection | Implemented historically | UI exists | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
+| TIME-08 | Version-scoped entries | Implemented | Admin UI exists | Migration 018 | Sandbox HTTP: entry year and semester must match the version; copied draft holds the entries (Block AU) | timetableDraftsAndDates.test.js | VERIFIED IN SANDBOX |
+| TIME-09 | Draft editing protection | Implemented | UI exists | Existing schema | Sandbox HTTP: a published entry cannot be edited or deleted (Block AU) | Sandbox HTTP | VERIFIED IN SANDBOX |
 | TIME-10 | Publish validation | Implemented (course and teacher assignment, other published timetables) | Conflict UI exists | Existing schema | Sandbox HTTP | timetableRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| TIME-11 | Archive workflow | Implemented | Admin UI exists | Existing schema | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
-| TIME-12 | Teacher availability integration | Implemented | Availability page exists | Migration 018 | Partial | Not reverified | IMPLEMENTED — NOT TESTED |
+| TIME-11 | Archive workflow | Implemented | Admin UI exists | Existing schema | Sandbox HTTP: archived classes leave the student timetable; a new draft can be published (Block AU) | Sandbox HTTP | VERIFIED IN SANDBOX |
+| TIME-12 | Teacher availability integration | Implemented | Availability page exists | Migration 018 | Sandbox HTTP: an entry in an unavailable slot 409 (Block AU) | Sandbox HTTP | VERIFIED IN SANDBOX |
 | TIME-13 | Availability validation Create | Implemented historically | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-14 | Availability validation Update | Implemented historically | N/A | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
 | TIME-15 | Availability validation Publish | Implemented historically | Conflict UI exists | Existing schema | Not reverified | Not reverified | IMPLEMENTED — NOT TESTED |
@@ -117,7 +117,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-24 | Lab-room compatibility | Implemented in controller | Room type selection | Migration 018 | Fake DB test passed | Create/Update + Publish tested | TESTING |
 | TIME-25 | Academic calendar/holiday validation | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
 | TIME-26 | Teacher workload limits | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
-| TIME-27 | Admin timetable dashboard | Partial evidence | Admin timetable UI | Existing schema | Not fully tested | Not tested | IMPLEMENTED — NOT TESTED |
+| TIME-27 | Admin timetable dashboard | Implemented | Admin timetable UI | Existing schema | Browser (sandbox): versions and published classes shown (Block AU) | Browser | VERIFIED IN SANDBOX |
 | TIME-28 | Weekly timetable builder | Partial evidence | Admin timetable UI | Existing schema | Not fully tested | Not tested | IMPLEMENTED — NOT TESTED |
 | TIME-29 | Recurring schedules | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
 | TIME-30 | Drag-and-drop | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
@@ -126,12 +126,12 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | TIME-33 | PDF export | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
 | TIME-34 | Excel export | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
 | TIME-35 | Print view | Not established | Not established | N/A | Not tested | Not tested | NOT STARTED |
-| TIME-36 | Teacher timetable | Route exists historically | Teacher portal exists | Existing schema | Not tested | Not tested | IMPLEMENTED — NOT TESTED |
+| TIME-36 | Teacher timetable | Implemented | Teacher portal | Existing schema | Sandbox HTTP + browser: own classes only (Block AU) | Sandbox | VERIFIED IN SANDBOX |
 | TIME-37 | Teacher reschedule requests | Not established | Not established | Not established | Not tested | Not tested | NOT STARTED |
-| TIME-38 | Student timetable | Implemented (department-scoped since 2026-11-29) | StudentPortal | Existing schema | Not tested live (no timetable entries) | SQL shape test only | IMPLEMENTED — NOT TESTED |
-| TIME-39 | Enrollment-based filtering | Implemented in student timetable query (course selection + active enrollment + section) | N/A | Existing schema | Not tested live | Not tested | IMPLEMENTED — NOT TESTED |
+| TIME-38 | Student timetable | Implemented (department-scoped) | StudentPortal, fits 390px | Existing schema | Sandbox HTTP + browser: published classes of selected courses only; drafts and archived versions hidden (Block AU) | SQL shape test + sandbox | VERIFIED IN SANDBOX |
+| TIME-39 | Enrollment-based filtering | Implemented in student timetable query (course selection + active enrollment + section) | N/A | Existing schema | Sandbox HTTP: a course not selected is not shown (Block AU) | Sandbox | VERIFIED IN SANDBOX |
 | TIME-40 | Timetable notifications | Not established | Not established | Existing schema | Not tested | Not tested | NOT STARTED |
-| TIME-41 | Admin/Teacher/Student authorization | Middleware exists | Role UI exists | Roles/permissions | Partial | Partial middleware tests | IMPLEMENTED — NOT TESTED |
+| TIME-41 | Admin/Teacher/Student authorization | Middleware exists | Role UI exists | Roles/permissions | Sandbox HTTP: teacher and student 403 on timetable and versions, teacher 403 on the student timetable (Block AU) | Sandbox | VERIFIED IN SANDBOX |
 | QA-01 | Backend auth middleware tests | Implemented | N/A | DB mocked | Tested | 19/19 PASS (2026-11-27) | VERIFIED COMPLETE (middleware scope only) |
 | QA-02 | HTTP app integration tests | Implemented | N/A | No live DB workflow | Tested | 8/8 PASS | VERIFIED COMPLETE (tested cases only) |
 | QA-03 | Frontend production build | N/A | Tested | N/A | N/A | PASS | VERIFIED COMPLETE |
@@ -298,14 +298,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 5 Teacher assignment, profile approval and availability completed in Block AT (see the AT work log).
+Phase 6 Timetable lifecycle verified in Block AU (see the AU work log); TIME items not started (calendar, workload, recurring, bulk, exports, notifications) stay open.
 
 LAST VERIFIED RESULT:
-- Block AT: backend suite 242/242 (also with the database unreachable), production build passed, sandbox HTTP 40/40, sandbox browser 9/9.
+- Block AU: backend suite 243/243 (database unreachable), production build passed, sandbox HTTP 34/34, sandbox browser 6/6.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 6 Timetable (TIME-01 to TIME-41): verify the lifecycle end to end in the sandbox, one block at a time.
+Phase 7 Attendance (ATT-01): teacher class attendance from the published timetable, student view, administrator correction and reports.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -952,3 +952,16 @@ Defects found and fixed:
 Evidence: sandbox HTTP 40/40. Browser 9/9 (3/7 with the previous page and backend): dates shown and kept in an Asia/Dhaka browser, availability created and edited from the page, teacher names shown, profile change approved from Teacher Profile Approvals. backend/tests/teacherProfileAndAvailability.test.js: 5 tests, all fail on the previous code.
 
 Next: Phase 6 Timetable.
+
+<!-- TRACKER-UPDATE-PHASE6-AU -->
+## Work Log — 2026-12-01 (Phase 6, Block AU: timetable lifecycle; no migration)
+
+Sandbox as in Block AP, with two teachers and a student admitted through Phase 3, course assignments with a section, and the student allocated to the section. Checked end to end: version of another department's semester 400; draft created; entries refused when the year text does not match the version, the teacher is not assigned to the course, the effective date is outside the year, the teacher or the section is already busy, a lab is placed in a classroom, or the teacher is unavailable; lab in a laboratory accepted; draft classes hidden from the student; publish; the student sees only the published class of the selected course; each teacher sees only the own classes; a published entry cannot be edited or deleted; a new draft copies the entries; archive hides the classes; the new draft is published; changes are audited; teacher and student refused on admin routes.
+
+Defect found and fixed: GET /api/timetable/versions returned academic year dates as JavaScript Dates (shifted to the previous day in UTC); now YYYY-MM-DD, as elsewhere. The timetable page does not use these dates as limits, so nothing was saved wrongly.
+
+Evidence: sandbox HTTP 34/34. Browser 6/6: admin timetable page shows the version and class, the student Timetable tab shows the class at 390px, the teacher portal shows the class. backend/tests/timetableVersionDates.test.js.
+
+Still open in Phase 6 (not started, section 5): academic calendar and holidays, teacher workload limits, recurring and bulk scheduling, drag-and-drop, automatic generation, PDF, Excel and print, reschedule requests, timetable notifications.
+
+Next: Phase 7 Attendance.

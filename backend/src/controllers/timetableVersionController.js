@@ -17,7 +17,9 @@ async function getTimetableVersions(req, res) {
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
     const [rows] = await db.promise().query(
-      `SELECT tv.*, d.department_name, ay.year_name, ay.start_date, ay.end_date, s.semester_name
+      `SELECT tv.*, d.department_name, ay.year_name,
+              DATE_FORMAT(ay.start_date, '%Y-%m-%d') AS start_date,
+              DATE_FORMAT(ay.end_date, '%Y-%m-%d') AS end_date, s.semester_name
        FROM timetable_versions tv
        INNER JOIN departments d ON d.id = tv.department_id
        INNER JOIN academic_years ay ON ay.id = tv.academic_year_id
