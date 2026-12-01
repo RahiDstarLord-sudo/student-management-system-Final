@@ -30,18 +30,18 @@ async function api(path, options = {}) {
 /* ---------- Static navigation and reference data ---------- */
 
 const TABS = [
-  { key: "Dashboard", icon: "â–¦" },
-  { key: "Course Selection", icon: "â–¤" },
-  { key: "Profile", icon: "â™™" },
-  { key: "Attendance", icon: "â—·" },
-  { key: "Results", icon: "â–¥" },
-  { key: "Timetable", icon: "â–¤" },
-  { key: "Exams", icon: "â–£" },
-  { key: "Leave", icon: "âœŽ" },
-  { key: "Library", icon: "â–" },
-  { key: "Fees", icon: "à§³" },
-  { key: "Notices", label: "Messages & Notices", icon: "âœ‰" },
-  { key: "Password", icon: "âœ±" },
+  { key: "Dashboard", icon: "▦" },
+  { key: "Course Selection", icon: "▤" },
+  { key: "Profile", icon: "♙" },
+  { key: "Attendance", icon: "◷" },
+  { key: "Results", icon: "▥" },
+  { key: "Timetable", icon: "▤" },
+  { key: "Exams", icon: "▣" },
+  { key: "Leave", icon: "✎" },
+  { key: "Library", icon: "❖" },
+  { key: "Fees", icon: "৳" },
+  { key: "Notices", label: "Messages & Notices", icon: "✉" },
+  { key: "Password", icon: "✱" },
 ];
 
 const PERIODS = ["09:00 - 10:00", "10:00 - 11:00", "11:15 - 12:15", "12:15 - 01:15"];
@@ -95,7 +95,7 @@ function daysFromToday(iso) {
 /* ---------- Helper functions ---------- */
 
 function taka(n) {
-  return "à§³" + n.toLocaleString("en-US");
+  return "৳" + n.toLocaleString("en-US");
 }
 
 function formatFeeDate(value) {

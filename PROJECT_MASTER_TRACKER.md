@@ -87,7 +87,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
 | DASH-02 | Teacher dashboard | Implemented | Teacher Portal overview | No schema change (GET /api/dashboard/teacher) | Assigned courses and sections, today's published classes, pending attendance tasks, unsubmitted/returned/submitted exam tasks, own notifications | Unit + mocked HTTP (31 checks); Windows production build succeeded; live DB verification pending | IMPLEMENTED — NOT TESTED |
 | DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
-| UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; corrected StudentPortal encoding | No schema change | Route-level dynamic imports and readable Unicode labels | Backend suite + production build (PowerShell) | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
+| UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; StudentPortal encoding completed in Block AR (navigation icons, Taka sign) | No schema change | Route-level dynamic imports and readable Unicode labels; student portal checked in Chrome (sandbox) | frontendEncoding.test.js + backend suite + production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
@@ -297,14 +297,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 3 Student Admission and Registration completed in Block AQ (see the AQ work log).
+Phase 3 Student Admission and Registration completed in Block AQ; StudentPortal encoding completed in Block AR (see the work logs).
 
 LAST VERIFIED RESULT:
 - Block AQ: backend suite 233/233, production build passed, sandbox HTTP 64/64, sandbox browser 10/10.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Block AR: StudentPortal.jsx still shows mis-encoded text (navigation icons and the Taka sign in fee amounts) found during the AQ browser check; then Phase 4 Course Selection and Enrollment.
+Phase 4 Course Selection and Enrollment (STUD-06, STUD-07, STUD-08).
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -911,3 +911,12 @@ Evidence: sandbox HTTP 64/64 (62/64 before the fixes). Browser 10/10 (7/10 with 
 Observed, not changed: the per-IP limits on public registration (see section 5); StudentPortal.jsx mis-encoded navigation icons and Taka sign (Block AR).
 
 Next: Block AR, then Phase 4 Course Selection and Enrollment.
+
+<!-- TRACKER-UPDATE-PHASE13-AR -->
+## Work Log — 2026-12-01 (Phase 13, Block AR: StudentPortal encoding; no migration)
+
+Found in the Block AQ browser check: the student portal navigation showed mis-encoded icons (for example the Dashboard icon as three Latin characters) and every fee amount showed the Taka sign as three characters. Block AL had corrected the labels but not these 13 strings in src/StudentPortal.jsx. They are now the intended characters (box icons, pencil, envelope, the Taka sign U+09F3); nothing else changed.
+
+Evidence: Chrome (sandbox) shows the icons and the Taka sign with no mis-encoded text on the page. backend/tests/frontendEncoding.test.js scans every frontend .js, .jsx and .mjs file for such sequences and checks the Taka sign; both tests fail on the previous file. One comment in src/StudentPortal.css has the same problem and is not rendered; left unchanged.
+
+Next: Phase 4 Course Selection and Enrollment.
