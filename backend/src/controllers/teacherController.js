@@ -911,6 +911,15 @@ function getMyTeacherProfileForEdit(req, res) {
   );
 }
 
+// A real calendar date (no 30 February) that is not in the future.
+function isPastCalendarDate(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
+  return date.getTime() <= Date.now();
+}
+
 function submitMyTeacherProfile(req, res) {
   const teacherId = req.teacher.id;
   const body = req.body || {};
@@ -926,7 +935,7 @@ function submitMyTeacherProfile(req, res) {
     return res.status(400).json({ error: "Experience must be a whole number from 0 to 60" });
   }
   profile.experienceYears = profile.experienceYears === "" ? "" : Number(profile.experienceYears);
-  if (profile.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(profile.dateOfBirth)) return res.status(400).json({ error: "Enter a valid date of birth" });
+  if (profile.dateOfBirth && !isPastCalendarDate(profile.dateOfBirth)) return res.status(400).json({ error: "Enter a valid date of birth" });
   db.query("SELECT id FROM teacher_profile_requests WHERE teacher_id = ? AND status = 'Pending' LIMIT 1", [teacherId], (findErr, rows) => {
     if (findErr) return res.status(500).json({ error: "Could not verify pending profile requests" });
     if (rows.length) return res.status(409).json({ error: "You already have a profile update awaiting approval" });
@@ -938,6 +947,12 @@ function submitMyTeacherProfile(req, res) {
           console.error("Teacher profile submission error:", insertErr);
           return res.status(500).json({ error: "Could not submit profile changes" });
         }
+        writeAuditLog(req, {
+          action: "TEACHER_PROFILE_SUBMITTED",
+          entityType: "teacher_profile_request",
+          entityId: result.insertId,
+          newValues: { teacher_id: teacherId, fields: Object.keys(profile).filter((key) => profile[key] !== "") },
+        });
         return res.status(201).json({ message: "Profile changes submitted for administrator approval.", request: { id: result.insertId, status: "Pending", admin_note: "" } });
       }
     );

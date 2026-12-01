@@ -72,10 +72,10 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | STUD-06 | Student course selection | Verified in sandbox; each request is recorded in the audit log | Browser-verified in sandbox at 390px; approved courses stay ticked while a request is pending; checkboxes named for screen readers | Migration 020 | Sandbox HTTP 43/43 + browser 11/11 (Block AS) | courseSelectionRequests, courseSelectionDuplicates tests | VERIFIED IN SANDBOX |
 | STUD-07 | Student section allocation | Verified in sandbox (matching section, other semester 400, full section 409, clear, missing body 400, teacher 403) | Browser-verified in sandbox (Academic Structure > Sections) | student_enrollments.section_id | Sandbox HTTP + browser (Block AS) | Input validation tests | VERIFIED IN SANDBOX |
 | STUD-08 | Admin course selection requests | Verified in sandbox; approval rechecks that the student is active and each course is still offered | CourseRequestsPage browser-verified in sandbox | Migration 020 | Sandbox HTTP + browser (Block AS) | courseSelectionRequests.test.js (12) | VERIFIED IN SANDBOX |
-| TEACH-01 | Teacher profile/portal | Implemented | Implemented | Teacher profile migrations | Sandbox HTTP | teacherManagement.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| TEACH-02 | Teacher profile approval | Implemented | Admin page exists; portal shows the latest decision | Existing schema | Sandbox HTTP | Sandbox HTTP | IMPLEMENTED — SANDBOX VERIFIED |
-| TEACH-03 | Teacher course assignment | Implemented (section_id from Academic Structure) | Section select per semester | Migration 017 | Sandbox HTTP | teacherAssignmentSection.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| TEACH-04 | Teacher availability CRUD | Implemented (clock times validated) | Page exists | Migration 018 | Sandbox HTTP | teacherManagement.test.js | IMPLEMENTED — SANDBOX VERIFIED |
+| TEACH-01 | Teacher profile/portal | Implemented; profile change requests audited; date of birth must be a real past date | Implemented | Teacher profile migrations | Sandbox HTTP (Block AT) | teacherManagement, teacherProfileAndAvailability tests | VERIFIED IN SANDBOX |
+| TEACH-02 | Teacher profile approval | Implemented | Approved from Teacher Profile Approvals in the browser (sandbox) | Existing schema | Sandbox HTTP + browser (Block AT) | Sandbox HTTP | VERIFIED IN SANDBOX |
+| TEACH-03 | Teacher course assignment | Implemented (section_id from Academic Structure) | Section select per semester | Migration 017 | Sandbox HTTP (Block AT: other-semester section, wrong semester, free text, inactive year, duplicate, remove, reactivate) | teacherAssignmentSection.test.js | VERIFIED IN SANDBOX |
+| TEACH-04 | Teacher availability CRUD | Implemented (clock times, real calendar dates, YYYY-MM-DD dates in the list) | Page uses the numeric teacher key: create, edit and names work (browser, sandbox) | Migration 018 | Sandbox HTTP + browser (Block AT) | teacherProfileAndAvailability.test.js | VERIFIED IN SANDBOX |
 | COURSE-01 | Course CRUD | Semester must belong to the course department (create and update) | Present in app | Existing schema | Sandbox HTTP verified | courseContext.test.js | TESTING |
 | ATT-01 | Attendance CRUD/session workflow | Implemented (section roster, timetable day, 7-day teacher window, one session per class and day) | Teacher and student portals | Migration 006 | Sandbox HTTP | teacherAttendanceRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | EXAM-01 | Examination CRUD | Implemented (academic year and semester, dates in the year, safe delete) | Admin page exists | Migration 007 | Sandbox HTTP | examinationScope.test.js | IMPLEMENTED — SANDBOX VERIFIED |
@@ -298,14 +298,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 4 Course Selection and Enrollment completed in Block AS (see the AS work log).
+Phase 5 Teacher assignment, profile approval and availability completed in Block AT (see the AT work log).
 
 LAST VERIFIED RESULT:
-- Block AS: backend suite 237/237, production build passed, sandbox HTTP 43/43, sandbox browser 11/11.
+- Block AT: backend suite 242/242 (also with the database unreachable), production build passed, sandbox HTTP 40/40, sandbox browser 9/9.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 5 Teacher course and section assignment, profile approval and availability (TEACH-01 to TEACH-04).
+Phase 6 Timetable (TIME-01 to TIME-41): verify the lifecycle end to end in the sandbox, one block at a time.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -938,3 +938,17 @@ Evidence: sandbox HTTP 43/43 (40/43 before). Browser 11/11 (10/11 with the previ
 Observed, not changed: several active academic years (see section 5).
 
 Next: Phase 5 Teacher course and section assignment, profile approval and availability.
+
+<!-- TRACKER-UPDATE-PHASE5-AT -->
+## Work Log — 2026-12-01 (Phase 5 completion, Block AT: teacher assignment, profile approval, availability; no migration)
+
+Sandbox as in Block AP, with a teacher admitted through the Phase 3 flow. Checked: access for admin, teacher, student; course assignment (section of another semester, semester not matching the course, free-text section, inactive year, duplicate 409, the teacher sees the course, remove and reactivate); profile change request (invalid dates, second pending 409, admin list, invalid decision 400, approve, second review refused, teacher sees Approved); availability (end before start, bad day, impossible date, overlap 409, same slot in other dates, edit, delete).
+
+Defects found and fixed:
+- Teacher Availability page: the teacher select and the teacher names used teachers.teacher_id, which is the teacher's code (for example GCT-2026-AB12), while availability stores teachers.id. For every registered teacher, creating availability from the page failed with "A valid teacher is required", editing could not be saved (the select was empty and the form would not submit), and the list showed "Teacher #9" instead of the name. The page now uses teachers.id and shows names also for inactive teachers.
+- Availability dates were listed as JavaScript Dates: in Asia/Dhaka the page showed the previous day and an edit saved it. The list now returns YYYY-MM-DD. Dates such as 2026-02-30 were accepted (Date.parse rolls them into March); now refused.
+- Teacher profile change: a date of birth such as 1990-02-30 or one in the future was accepted; now refused. Submitting a change was not written to the audit log; now TEACHER_PROFILE_SUBMITTED (field names only, no personal values).
+
+Evidence: sandbox HTTP 40/40. Browser 9/9 (3/7 with the previous page and backend): dates shown and kept in an Asia/Dhaka browser, availability created and edited from the page, teacher names shown, profile change approved from Teacher Profile Approvals. backend/tests/teacherProfileAndAvailability.test.js: 5 tests, all fail on the previous code.
+
+Next: Phase 6 Timetable.

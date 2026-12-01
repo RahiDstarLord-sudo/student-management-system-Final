@@ -36,6 +36,7 @@ async function request(path, options = {}) {
 export default function TeacherAvailabilityPage() {
   const [records, setRecords] = useState([]);
   const [teachers, setTeachers] = useState([]);
+  const [allTeachers, setAllTeachers] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
@@ -55,6 +56,7 @@ export default function TeacherAvailabilityPage() {
         request("/teachers"),
       ]);
       setRecords(Array.isArray(rows) ? rows : []);
+      setAllTeachers(Array.isArray(teacherRows) ? teacherRows : []);
       setTeachers(Array.isArray(teacherRows)
         ? teacherRows.filter(t =>
             t.status === "Active" &&
@@ -70,11 +72,11 @@ export default function TeacherAvailabilityPage() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  // Availability rows store teachers.id (the numeric key); teacher_id is the teacher's code such as GCT-2026-AB12.
   const teacherName = useCallback((id) => {
-    const teacher = teachers.find(t => String(t.teacher_id) === String(id));
-    return teacher?.teacher_name || teacher?.name || teacher?.full_name ||
-      teacher?.teacher_code || `Teacher #${id}`;
-  }, [teachers]);
+    const teacher = allTeachers.find(t => String(t.id) === String(id));
+    return teacher?.name || teacher?.teacher_id || `Teacher #${id}`;
+  }, [allTeachers]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -235,8 +237,8 @@ export default function TeacherAvailabilityPage() {
             <select required value={form.teacher_id} onChange={e => setForm(p => ({ ...p, teacher_id: e.target.value }))} style={fieldStyle}>
               <option value="">Select teacher</option>
               {teachers.map(t => (
-                <option key={t.teacher_id} value={t.teacher_id}>
-                  {t.teacher_code || `Teacher #${t.teacher_id}`} — {t.teacher_name || t.name || t.full_name || "Teacher"}
+                <option key={t.id} value={t.id}>
+                  {t.teacher_id || `Teacher #${t.id}`} — {t.name || "Teacher"}
                 </option>
               ))}
             </select>

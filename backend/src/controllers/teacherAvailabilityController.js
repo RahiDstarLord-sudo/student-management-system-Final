@@ -34,10 +34,14 @@ function validatePayload(body) {
   if (!TYPES.includes(type))
     return { error: "Invalid availability type." };
 
-  const validDate = value =>
-    value === null ||
-    (/^\d{4}-\d{2}-\d{2}$/.test(value) &&
-     !Number.isNaN(Date.parse(value)));
+  // A real calendar date: Date.parse accepts 2026-02-30 and rolls it into March.
+  const validDate = value => {
+    if (value === null) return true;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  };
 
   if (!validDate(from) || !validDate(until))
     return { error: "Dates must use YYYY-MM-DD format." };
@@ -140,7 +144,11 @@ async function listAvailability(req, res) {
       : "";
 
     const [rows] = await db.promise().query(
-      `SELECT ta.*
+      // Dates as YYYY-MM-DD text: a Date would be sent in UTC and show the previous day in Asia/Dhaka.
+      `SELECT ta.id, ta.teacher_id, ta.day_of_week, ta.start_time, ta.end_time, ta.availability_type,
+              DATE_FORMAT(ta.effective_from, '%Y-%m-%d') AS effective_from,
+              DATE_FORMAT(ta.effective_until, '%Y-%m-%d') AS effective_until,
+              ta.reason, ta.created_at
        FROM teacher_availability ta
        ${where}
        ORDER BY ta.teacher_id, FIELD(
