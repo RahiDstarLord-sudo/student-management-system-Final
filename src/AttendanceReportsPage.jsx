@@ -28,7 +28,7 @@ function localDate(offsetDays = 0) {
 
 const fieldStyle = { padding: "9px 11px", border: "1px solid #d8deea", borderRadius: 9, background: "#fff", color: "#172033" };
 const buttonStyle = { border: "1px solid #d8deea", borderRadius: 9, padding: "8px 12px", background: "#fff", color: "#344054", cursor: "pointer", fontWeight: 600 };
-const primaryStyle = { ...buttonStyle, background: "#1d4ed8", borderColor: "#1d4ed8", color: "#fff" };
+const primaryStyle = { ...buttonStyle, background: "#186446", borderColor: "#186446", color: "#fff" };
 const tableStyle = { width: "100%", borderCollapse: "collapse", fontSize: 14 };
 const cellStyle = { padding: "9px 10px", borderBottom: "1px solid #eef1f6", textAlign: "left" };
 

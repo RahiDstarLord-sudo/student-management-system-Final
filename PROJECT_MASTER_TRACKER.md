@@ -89,6 +89,7 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | DASH-03 | Student dashboard | Implemented | Student Portal dashboard | No schema change; reuses existing student-owned APIs | Current semester, approved course selections, allocated section, upcoming published classes, current-month attendance, student results/CGPA, outstanding fees, upcoming examinations and personal notifications | Pure data-helper unit tests; 221/221 backend tests; JSX syntax parse passed; Windows build/live DB verification pending | IMPLEMENTED — NOT TESTED |
 | UIX-01 | Phase 13 UI/UX foundations | Implemented | Lazy-loaded role portals and admin pages; StudentPortal encoding completed in Block AR (navigation icons, Taka sign) | No schema change | Route-level dynamic imports and readable Unicode labels; student portal checked in Chrome (sandbox) | frontendEncoding.test.js + backend suite + production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
 | UIX-02 | Shared UI foundations | Implemented | Global focus visibility, control inheritance, media sizing and reduced-motion support | No schema change | src/ui-foundations.css imported by src/App.jsx | Backend test suite + Vite production build | IMPLEMENTED — NOT TESTED (runtime visual review pending) |
+| UIX-03 | Campus Forest visual theme | Implemented (Block AX): forest sidebar, mist background, leaf actions, marigold for pending items, Bricolage Grotesque headings and Inter body text, split login page, sentence-case table headers, one heading per page | Admin, teacher and student portals at 1440px and 390px (sandbox, Chrome) | No schema change | src/styles/ems-theme.css scoped to body.gf-ems (remove the line in src/main.jsx to switch it off); self-hosted fonts from @fontsource-variable | Backend suite 250/250 + production build + screenshots | VERIFIED IN SANDBOX |
 | NOTIF-01 | Notifications and academic announcements | Implemented | Admin bell, Announcements page, student Notices tab, teacher Notices section | Existing notices and notifications tables (no migration) | Draft, publish to an audience, archive; per-user notifications with read state | Unit + sandbox HTTP (20 checks) | VERIFIED IN SANDBOX |
 | MSG-01 | Message/communication workflow | Implemented | Admin Messages, teacher Messages panel, student Notices tab | Migration 009 (no new migration) | Broadcast or one person (admin), own section students (teacher), reply to sender, sent history, read messages kept | Unit + sandbox HTTP (17 checks) | VERIFIED IN SANDBOX |
 | TIME-01 | Timetable CRUD | Implemented | Admin builder exists | Migration 018 | Sandbox HTTP 34/34 + browser 6/6 (Block AU) | timetableRules, timetableDraftsAndDates tests | VERIFIED IN SANDBOX |
@@ -299,10 +300,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phase 9 Marks and results completed in Block AW with the decided course mark rule (see the AW work log).
+Frontend visual polish (Campus Forest theme) completed in Block AX before Phase 10 (see the AX work log).
 
 LAST VERIFIED RESULT:
-- Block AW: backend suite 250/250 (database unreachable), production build passed, sandbox HTTP 49/49, student Results checked in the browser.
+- Block AX: backend suite 250/250 (database unreachable), production build passed, admin, teacher and student portals checked in Chrome at 1440px and 390px (no horizontal overflow).
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
@@ -992,5 +993,16 @@ Defect found and fixed: when a course had both a published Midterm and a publish
 Evidence: Midterm 72 and Final 30 give 46.80 (C, 2.00) for one course of 3 credits (before: 2 courses, 6 credits); a Midterm-only course shows Final pending with CGPA --. backend/tests/publishedResults.test.js rewritten for the rule (11 tests); resultsRules.test.js follows the new GPA weighting. Admin dashboard per-examination averages are unchanged. No stored marks or results were changed.
 
 Open (section 5): rules for Quiz, Practical, Supplementary, Exempted and a Final without a Midterm.
+
+Next: Phase 10 Fees.
+
+<!-- TRACKER-UPDATE-UI-AX -->
+## Work Log — 2026-12-01 (UI Block AX: Campus Forest visual theme; no backend change, no migration)
+
+Request (user, 2026-12-01): polish the frontend to a world-class, eye-catching EMS look before Phase 10. Direction chosen by the user: Campus Forest.
+
+Changes: new src/styles/ems-theme.css, every rule scoped to body.gf-ems, which src/main.jsx adds. Palette: forest #0F3B2E (sidebar, login panel, dashboard hero), mist #EEF3F0 (page background), leaf #1F7A55 (primary actions, active states), marigold #E9A23B (pending, waiting and selected navigation marker), brick #C2412D (danger and errors). Fonts: Bricolage Grotesque for headings and numbers, Inter for text, both self-hosted through @fontsource-variable 5.3.0 (no external font requests). Login page gets a split layout with a short statement of what the portal is for. Table headers changed from capitals to sentence case (App.jsx, AdminDashboard.jsx, AnnouncementsPage.jsx, ResultApprovalsPanel.jsx, StudentPortal.jsx). Repeated page eyebrows and descriptions hidden so each page has one heading. Pending approvals on the dashboard highlight items that are waiting. Inline blue buttons in Fee reports, Attendance reports and the teacher profile form changed to the theme colours. Mobile (390px): no horizontal overflow on any portal.
+
+No backend, API, database or data change. Removing the gf-ems line in src/main.jsx restores the previous look.
 
 Next: Phase 10 Fees.

@@ -760,10 +760,10 @@ function ProfileTab({ student, courses }) {
           <table className="sp-table">
             <thead>
               <tr>
-                <th>CODE</th>
-                <th>COURSE</th>
-                <th>TEACHER</th>
-                <th>CREDIT</th>
+                <th>Code</th>
+                <th>Course</th>
+                <th>Teacher</th>
+                <th>Credit</th>
               </tr>
             </thead>
             <tbody>
@@ -1161,12 +1161,12 @@ function ResultsTab({ student }) {
               <table className="sp-table">
                 <thead>
                   <tr>
-                    <th>CODE</th>
-                    <th>SUBJECT</th>
-                    <th>CREDIT</th>
-                    <th>MARKS</th>
-                    <th>GRADE</th>
-                    <th>POINT</th>
+                    <th>Code</th>
+                    <th>Subject</th>
+                    <th>Credit</th>
+                    <th>Marks</th>
+                    <th>Grade</th>
+                    <th>Point</th>
                   </tr>
                 </thead>
 
@@ -1418,10 +1418,10 @@ function ExamsTab({ student, courses }) {
             <table className="sp-table">
               <thead>
                 <tr>
-                  <th>DATE</th>
-                  <th>SUBJECT</th>
-                  <th>TIME</th>
-                  <th>ROOM</th>
+                  <th>Date</th>
+                  <th>Subject</th>
+                  <th>Time</th>
+                  <th>Room</th>
                 </tr>
               </thead>
               <tbody>
@@ -1488,11 +1488,11 @@ function ExamsTab({ student, courses }) {
           <table className="sp-table">
             <thead>
               <tr>
-                <th>DATE</th>
-                <th>SUBJECT</th>
-                <th>TIME</th>
-                <th>ROOM</th>
-                <th>COUNTDOWN</th>
+                <th>Date</th>
+                <th>Subject</th>
+                <th>Time</th>
+                <th>Room</th>
+                <th>Countdown</th>
               </tr>
             </thead>
             <tbody>
@@ -1791,10 +1791,10 @@ function LibraryTab() {
           <table className="sp-table">
             <thead>
               <tr>
-                <th>BOOK</th>
-                <th>ISSUED</th>
-                <th>RETURNED</th>
-                <th>STATUS</th>
+                <th>Book</th>
+                <th>Issued</th>
+                <th>Returned</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -1868,7 +1868,7 @@ function FeesTab({ student }) {
           invoices.length === 0 ? <div className="sp-empty">No fee invoices have been issued to your account.</div> : (
             <div className="table-scroll">
               <table className="sp-table">
-                <thead><tr><th>INVOICE</th><th>DESCRIPTION</th><th>AMOUNT</th><th>PAID</th><th>DUE</th><th>DUE DATE</th><th>STATUS</th></tr></thead>
+                <thead><tr><th>Invoice</th><th>Description</th><th>Amount</th><th>Paid</th><th>Due</th><th>Due date</th><th>Status</th></tr></thead>
                 <tbody>
                   {invoices.map((invoice) => (
                     <tr key={invoice.id}>
@@ -1891,7 +1891,7 @@ function FeesTab({ student }) {
           <div className="sp-card-head"><h3>Payment history</h3></div>
           <div className="table-scroll">
             <table className="sp-table">
-              <thead><tr><th>DATE</th><th>INVOICE</th><th>METHOD</th><th>REFERENCE</th><th>AMOUNT</th><th>RECEIPT</th></tr></thead>
+              <thead><tr><th>Date</th><th>Invoice</th><th>Method</th><th>Reference</th><th>Amount</th><th>Receipt</th></tr></thead>
               <tbody>
                 {invoices.flatMap((invoice) => (invoice.payments || []).map((payment) => (
                   <tr key={payment.id}>

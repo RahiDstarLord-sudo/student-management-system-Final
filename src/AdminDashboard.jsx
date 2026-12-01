@@ -89,8 +89,8 @@ export default function AdminDashboard({ Metric, onNavigate }) {
               {enrollment.bySemester.map((row) => (
                 <div key={row.semesterId} style={{ display: "grid", gridTemplateColumns: "minmax(120px, 1fr) 3fr 48px", gap: 10, alignItems: "center", fontSize: 12 }}>
                   <span>{row.department ? `${row.department} · ` : ""}{row.semester}</span>
-                  <span style={{ height: 10, borderRadius: 5, background: "#e8eef1", overflow: "hidden" }}>
-                    <span style={{ display: "block", height: "100%", width: `${(row.students / maxSemester) * 100}%`, background: "#3f7f95" }} />
+                  <span style={{ height: 10, borderRadius: 5, background: "var(--gf-mist-2, #e8eef1)", overflow: "hidden" }}>
+                    <span style={{ display: "block", height: "100%", width: `${(row.students / maxSemester) * 100}%`, background: "var(--gf-leaf, #3f7f95)" }} />
                   </span>
                   <strong style={{ textAlign: "right" }}>{number(row.students)}</strong>
                 </div>
@@ -110,7 +110,7 @@ export default function AdminDashboard({ Metric, onNavigate }) {
           </div>
           <div className="quick-links">
             {PENDING.map((item) => (
-              <button key={item.key} onClick={() => onNavigate(item.page)}>
+              <button key={item.key} data-waiting={Number(pending[item.key]) > 0 ? "yes" : "no"} onClick={() => onNavigate(item.page)}>
                 <span>{number(pending[item.key])}</span>
                 <div><strong>{item.label}</strong></div>
                 <b>{"→"}</b>
@@ -147,7 +147,7 @@ export default function AdminDashboard({ Metric, onNavigate }) {
               </div>
               <div className="table-scroll">
                 <table className="student-table">
-                  <thead><tr><th>EXAMINATION</th><th>PUBLISHED</th><th>RESULTS</th><th>PASS RATE</th><th>AVERAGE</th></tr></thead>
+                  <thead><tr><th>Examination</th><th>Published</th><th>Results</th><th>Pass rate</th><th>Average</th></tr></thead>
                   <tbody>
                     {academics.recentExaminations.map((exam) => (
                       <tr key={exam.examinationId}>

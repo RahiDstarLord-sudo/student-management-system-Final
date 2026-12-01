@@ -1,0 +1,998 @@
+/* =====================================================================
+   Greenfield EMS theme: "Campus Forest"
+   Loaded last and scoped to body.gf-ems, so it sits above the older
+   stylesheets without fighting them. Remove the class to switch it off.
+
+   Marigold is reserved for one meaning: something needs action
+   (pending approvals, alerts, unpaid). It is not used as decoration.
+   ===================================================================== */
+
+body.gf-ems {
+  --gf-forest: #0f3b2e;
+  --gf-forest-2: #164a3b;
+  --gf-forest-3: #1d5a48;
+  --gf-ink: #15241e;
+  --gf-text: #2a3a33;
+  --gf-muted: #5b6b64;
+  --gf-faint: #8a9993;
+  --gf-mist: #eef3f0;
+  --gf-mist-2: #e4ece8;
+  --gf-line: #d6e1db;
+  --gf-surface: #ffffff;
+  --gf-leaf: #1f7a55;
+  --gf-leaf-2: #186446;
+  --gf-leaf-soft: #e1f0e8;
+  --gf-marigold: #e9a23b;
+  --gf-marigold-ink: #8a5a0e;
+  --gf-marigold-soft: #fcf0db;
+  --gf-brick: #c2412d;
+  --gf-brick-soft: #fbe8e4;
+  --gf-sky-soft: #e5eef6;
+
+  --gf-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --gf-body: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
+
+  --gf-r-lg: 18px;
+  --gf-r-md: 12px;
+  --gf-r-sm: 9px;
+  --gf-shadow-1: 0 1px 2px rgba(15, 59, 46, 0.06);
+  --gf-shadow-2: 0 1px 2px rgba(15, 59, 46, 0.05), 0 12px 28px -16px rgba(15, 59, 46, 0.28);
+  --gf-focus: 0 0 0 3px rgba(31, 122, 85, 0.28);
+
+  background: var(--gf-mist);
+  color: var(--gf-text);
+  font-family: var(--gf-body);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+body.gf-ems h1,
+body.gf-ems h2,
+body.gf-ems h3 {
+  font-family: var(--gf-display);
+  color: var(--gf-ink);
+  letter-spacing: -0.015em;
+}
+
+body.gf-ems :focus-visible {
+  outline: 2px solid var(--gf-leaf);
+  outline-offset: 2px;
+}
+
+/* ---------- Labels: sentence case instead of tracked capitals ---------- */
+body.gf-ems .eyebrow,
+body.gf-ems .module-eyebrow,
+body.gf-ems .nav-heading,
+body.gf-ems .teacher-eyebrow,
+body.gf-ems .student-directory-kicker {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--gf-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-muted);
+}
+
+/* ======================= Admin shell ======================= */
+body.gf-ems .sidebar {
+  background: var(--gf-forest);
+  color: #d7e6df;
+  border-right: 0;
+}
+body.gf-ems .sidebar .brand,
+body.gf-ems .sidebar .brand strong,
+body.gf-ems .sidebar .brand h1,
+body.gf-ems .sidebar .brand span {
+  color: #ffffff;
+  font-family: var(--gf-display);
+}
+body.gf-ems .sidebar .brand-mark,
+body.gf-ems .brand-mark {
+  background: var(--gf-marigold);
+  color: var(--gf-forest);
+  font-family: var(--gf-display);
+  font-weight: 800;
+  border-radius: 12px;
+  box-shadow: none;
+}
+body.gf-ems .sidebar .institution {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--gf-r-md);
+}
+body.gf-ems .sidebar .nav-heading {
+  color: rgba(215, 230, 223, 0.55);
+  font-size: 12px;
+  padding-left: 18px;
+}
+body.gf-ems .sidebar .nav-link {
+  color: #c9dbd2;
+  border-radius: 10px;
+  font-weight: 500;
+  border-left: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+body.gf-ems .sidebar .nav-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+body.gf-ems .sidebar .nav-link.selected {
+  background: var(--gf-forest-3);
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 var(--gf-marigold);
+}
+body.gf-ems .sidebar .nav-link.selected .nav-symbol,
+body.gf-ems .sidebar .nav-link.selected svg {
+  color: var(--gf-marigold);
+}
+
+body.gf-ems .topbar {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: saturate(140%) blur(8px);
+  border-bottom: 1px solid var(--gf-line);
+}
+body.gf-ems .breadcrumb {
+  color: var(--gf-muted);
+}
+body.gf-ems .top-search {
+  background: var(--gf-mist);
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+body.gf-ems .top-search:focus-within {
+  background: #fff;
+  border-color: var(--gf-leaf);
+  box-shadow: var(--gf-focus);
+}
+body.gf-ems .admin-avatar,
+body.gf-ems .sp-avatar {
+  background: var(--gf-leaf-soft);
+  color: var(--gf-leaf-2);
+  font-family: var(--gf-display);
+}
+
+/* Page heading */
+body.gf-ems .page-heading h1,
+body.gf-ems .page-heading h2 {
+  font-size: clamp(28px, 2.4vw, 36px);
+  line-height: 1.1;
+}
+body.gf-ems .page-heading .page-description {
+  color: var(--gf-muted);
+  max-width: 68ch;
+}
+body.gf-ems .page-heading.dashboard-page-heading {
+  background: var(--gf-forest);
+  border-radius: var(--gf-r-lg);
+  box-shadow: var(--gf-shadow-2);
+  position: relative;
+  overflow: hidden;
+}
+body.gf-ems .page-heading.dashboard-page-heading::after {
+  /* a quiet field of rows, like a register page, instead of decorative circles */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 22px);
+  pointer-events: none;
+}
+body.gf-ems .page-heading.dashboard-page-heading::before {
+  display: none;
+}
+body.gf-ems .page-heading.dashboard-page-heading h1,
+body.gf-ems .page-heading.dashboard-page-heading h2 {
+  color: #fff;
+  font-size: clamp(30px, 3vw, 44px);
+}
+body.gf-ems .page-heading.dashboard-page-heading .eyebrow {
+  color: var(--gf-marigold);
+}
+body.gf-ems .page-heading.dashboard-page-heading .page-description {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* ======================= Surfaces ======================= */
+body.gf-ems .surface,
+body.gf-ems .module-panel,
+body.gf-ems .metric-card,
+body.gf-ems .sp-card,
+body.gf-ems .teacher-panel {
+  background: var(--gf-surface);
+  border: 1px solid var(--gf-line);
+  border-radius: var(--gf-r-lg);
+  box-shadow: var(--gf-shadow-1);
+}
+body.gf-ems .section-heading h2,
+body.gf-ems .section-heading h3,
+body.gf-ems .module-toolbar h3,
+body.gf-ems .sp-card-head h3,
+body.gf-ems .teacher-panel-heading h2,
+body.gf-ems .teacher-panel-heading h3 {
+  font-size: 19px;
+}
+
+/* Metric cards: the number is the hero of each card */
+body.gf-ems .metric-grid {
+  gap: 14px;
+}
+body.gf-ems .metric-card {
+  padding: 20px 20px 18px;
+  transition: border-color 0.15s ease;
+}
+body.gf-ems .metric-card:hover {
+  border-color: #b9cdc3;
+}
+body.gf-ems .metric-top span {
+  color: var(--gf-muted);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+body.gf-ems .metric-icon {
+  background: var(--gf-mist);
+  color: var(--gf-leaf);
+  border-radius: 10px;
+}
+body.gf-ems .metric-bottom strong {
+  font-family: var(--gf-display);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--gf-ink);
+  font-variant-numeric: tabular-nums;
+}
+body.gf-ems .metric-change {
+  background: var(--gf-leaf-soft);
+  color: var(--gf-leaf-2);
+  border-radius: 999px;
+  font-weight: 600;
+}
+body.gf-ems .metric-card p {
+  color: var(--gf-muted);
+}
+
+/* ======================= Buttons ======================= */
+body.gf-ems .button,
+body.gf-ems .module-button {
+  border-radius: 10px;
+  font-weight: 600;
+  font-family: var(--gf-body);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+body.gf-ems .button-primary,
+body.gf-ems .module-button-primary,
+body.gf-ems .button.button-primary {
+  background: var(--gf-leaf);
+  border-color: var(--gf-leaf);
+  color: #fff;
+}
+body.gf-ems .button-primary:hover,
+body.gf-ems .module-button-primary:hover {
+  background: var(--gf-leaf-2);
+  border-color: var(--gf-leaf-2);
+}
+body.gf-ems .button-outline,
+body.gf-ems .module-button:not(.module-button-primary):not(.module-button-danger) {
+  background: #fff;
+  border: 1px solid var(--gf-line);
+  color: var(--gf-ink);
+}
+body.gf-ems .button-outline:hover,
+body.gf-ems .module-button:not(.module-button-primary):not(.module-button-danger):hover {
+  border-color: var(--gf-leaf);
+  color: var(--gf-leaf-2);
+}
+body.gf-ems .page-heading.dashboard-page-heading .button-outline {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+body.gf-ems .module-button-danger,
+body.gf-ems .button.danger,
+body.gf-ems button.danger {
+  background: #fff;
+  border: 1px solid #efc7bf;
+  color: var(--gf-brick);
+}
+
+/* ======================= Tables ======================= */
+body.gf-ems table.student-table,
+body.gf-ems table.module-table,
+body.gf-ems table.academic-structure-table,
+body.gf-ems table.sp-table,
+body.gf-ems table.teacher-attendance-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+body.gf-ems .student-table th,
+body.gf-ems .module-table th,
+body.gf-ems .academic-structure-table th,
+body.gf-ems .sp-table th,
+body.gf-ems .teacher-attendance-table th {
+  background: var(--gf-mist);
+  color: var(--gf-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--gf-line);
+}
+body.gf-ems .student-table td,
+body.gf-ems .module-table td,
+body.gf-ems .academic-structure-table td,
+body.gf-ems .sp-table td,
+body.gf-ems .teacher-attendance-table td {
+  border-bottom: 1px solid #e8efeb;
+  color: var(--gf-text);
+}
+body.gf-ems .student-table tbody tr:hover td,
+body.gf-ems .module-table tbody tr:hover td,
+body.gf-ems .academic-structure-table tbody tr:hover td {
+  background: #f6faf8;
+}
+body.gf-ems .record-id,
+body.gf-ems .student-table td small {
+  font-variant-numeric: tabular-nums;
+  color: var(--gf-faint);
+}
+
+/* ======================= Status pills ======================= */
+body.gf-ems .module-status,
+body.gf-ems .status-badge,
+body.gf-ems .sp-pill {
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 12.5px;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 3px 10px;
+}
+body.gf-ems .module-status.active,
+body.gf-ems .module-status.approved,
+body.gf-ems .module-status.published,
+body.gf-ems .module-status.completed,
+body.gf-ems .sp-pill-paid {
+  background: var(--gf-leaf-soft);
+  color: var(--gf-leaf-2);
+}
+/* Marigold: waiting on someone */
+body.gf-ems .module-status.pending,
+body.gf-ems .module-status.unused,
+body.gf-ems .module-status.issued,
+body.gf-ems .module-status.draft,
+body.gf-ems .module-status.submitted,
+body.gf-ems .sp-pill-partial,
+body.gf-ems .teacher-alert.is-pending,
+body.gf-ems .teacher-task-status {
+  background: var(--gf-marigold-soft);
+  color: var(--gf-marigold-ink);
+}
+body.gf-ems .module-status.inactive,
+body.gf-ems .module-status.revoked,
+body.gf-ems .module-status.expired,
+body.gf-ems .module-status.archived,
+body.gf-ems .module-status.cancelled {
+  background: var(--gf-mist-2);
+  color: var(--gf-muted);
+}
+body.gf-ems .module-status.rejected,
+body.gf-ems .sp-pill-unpaid {
+  background: var(--gf-brick-soft);
+  color: var(--gf-brick);
+}
+
+/* ======================= Forms ======================= */
+body.gf-ems input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+body.gf-ems select,
+body.gf-ems textarea {
+  border-radius: 10px;
+  border: 1px solid var(--gf-line);
+  background-color: #fff;
+  color: var(--gf-ink);
+  font-family: var(--gf-body);
+}
+body.gf-ems input:not([type="checkbox"]):not([type="radio"]):focus,
+body.gf-ems select:focus,
+body.gf-ems textarea:focus {
+  border-color: var(--gf-leaf);
+  box-shadow: var(--gf-focus);
+  outline: none;
+}
+body.gf-ems input[type="checkbox"],
+body.gf-ems input[type="radio"] {
+  accent-color: var(--gf-leaf);
+}
+body.gf-ems label > span,
+body.gf-ems .academic-field > span {
+  color: var(--gf-text);
+  font-weight: 600;
+}
+
+/* Alerts */
+body.gf-ems .module-alert-error,
+body.gf-ems .module-error,
+body.gf-ems .login-error {
+  background: var(--gf-brick-soft);
+  border: 1px solid #f1c9c0;
+  color: #8d2a1b;
+  border-radius: var(--gf-r-md);
+}
+body.gf-ems .module-alert-success,
+body.gf-ems .module-notice {
+  background: var(--gf-leaf-soft);
+  border: 1px solid #bfdccd;
+  color: var(--gf-leaf-2);
+  border-radius: var(--gf-r-md);
+}
+
+/* ======================= Students page header (was unstyled) ======================= */
+body.gf-ems .student-directory-copy h2 {
+  font-size: 22px;
+  margin: 2px 0 6px;
+}
+body.gf-ems .student-directory-copy p {
+  color: var(--gf-muted);
+  margin: 0;
+}
+body.gf-ems .student-directory-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--gf-muted);
+}
+body.gf-ems .student-directory-total strong {
+  font-family: var(--gf-display);
+  font-size: 28px;
+  color: var(--gf-ink);
+}
+body.gf-ems .student-directory-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 20px;
+}
+body.gf-ems .student-directory-stat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 1px solid var(--gf-line);
+  border-radius: var(--gf-r-md);
+  padding: 14px 16px;
+}
+body.gf-ems .student-directory-stat strong {
+  font-family: var(--gf-display);
+  font-size: 24px;
+  color: var(--gf-ink);
+  margin-left: auto;
+}
+body.gf-ems .directory-stat-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--gf-mist);
+  color: var(--gf-leaf);
+  flex: 0 0 auto;
+}
+body.gf-ems .directory-stat-pending {
+  background: var(--gf-marigold-soft);
+  color: var(--gf-marigold-ink);
+}
+@media (max-width: 680px) {
+  body.gf-ems .student-directory-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ======================= Login ======================= */
+body.gf-ems .login-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(360px, 0.95fr);
+  background: var(--gf-mist);
+  padding: 0;
+}
+body.gf-ems .login-showcase {
+  background: var(--gf-forest);
+  color: #e6f0eb;
+  padding: clamp(32px, 6vw, 72px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+body.gf-ems .login-showcase::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 28px);
+  pointer-events: none;
+}
+body.gf-ems .login-showcase-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--gf-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  position: relative;
+}
+body.gf-ems .login-showcase-statement {
+  font-family: var(--gf-display);
+  font-weight: 700;
+  font-size: clamp(34px, 4.2vw, 60px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: #fff;
+  max-width: 13ch;
+  margin: 0;
+  position: relative;
+}
+body.gf-ems .login-showcase-roles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  position: relative;
+}
+body.gf-ems .login-showcase-roles li {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 14px;
+  color: #d7e6df;
+}
+body.gf-ems .login-page .login-card {
+  align-self: center;
+  justify-self: center;
+  width: min(420px, calc(100% - 40px));
+  background: #fff;
+  border: 1px solid var(--gf-line);
+  border-radius: 22px;
+  box-shadow: var(--gf-shadow-2);
+  padding: 36px 34px 30px;
+}
+body.gf-ems .login-card h1 {
+  font-size: 28px;
+  margin-top: 18px;
+}
+body.gf-ems .login-card p {
+  color: var(--gf-muted);
+}
+body.gf-ems .login-card .button-primary {
+  width: 100%;
+  min-height: 46px;
+  font-size: 15px;
+}
+body.gf-ems .login-register {
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px;
+  background: transparent;
+  border: 1px dashed var(--gf-line);
+  border-radius: 10px;
+  color: var(--gf-leaf-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+body.gf-ems .login-register:hover {
+  border-color: var(--gf-leaf);
+  background: var(--gf-leaf-soft);
+}
+@media (max-width: 860px) {
+  body.gf-ems .login-page {
+    grid-template-columns: 1fr;
+  }
+  body.gf-ems .login-showcase {
+    padding: 28px 24px 30px;
+    gap: 22px;
+  }
+  body.gf-ems .login-showcase-statement {
+    font-size: 32px;
+  }
+  body.gf-ems .login-showcase-roles {
+    display: none;
+  }
+  body.gf-ems .login-page .login-card {
+    margin: -18px auto 32px;
+    position: relative;
+  }
+}
+
+/* ======================= Teacher and student portal headers ======================= */
+body.gf-ems .teacher-portal-header,
+body.gf-ems .sp-header,
+body.gf-ems .student-portal-header {
+  background: var(--gf-forest);
+}
+body.gf-ems .teacher-welcome,
+body.gf-ems .sp-hero {
+  background: var(--gf-forest);
+  border-radius: var(--gf-r-lg);
+  position: relative;
+  overflow: hidden;
+}
+body.gf-ems .teacher-welcome::before,
+body.gf-ems .teacher-welcome::after {
+  display: none;
+}
+body.gf-ems .teacher-welcome h1,
+body.gf-ems .teacher-welcome h2 {
+  color: #fff;
+}
+body.gf-ems .teacher-workspace-nav,
+body.gf-ems .sp-tabs {
+  background: #fff;
+  border-bottom: 1px solid var(--gf-line);
+}
+body.gf-ems .teacher-workspace-nav a,
+body.gf-ems .sp-tabs button {
+  color: var(--gf-muted);
+  font-weight: 600;
+}
+body.gf-ems .teacher-workspace-nav a:hover,
+body.gf-ems .sp-tabs button:hover {
+  color: var(--gf-ink);
+}
+body.gf-ems .sp-tabs button.active,
+body.gf-ems .sp-tabs button[aria-selected="true"] {
+  background: var(--gf-leaf-soft);
+  color: var(--gf-leaf-2);
+  border-color: transparent;
+}
+body.gf-ems .teacher-summary-card,
+body.gf-ems .teacher-stat-grid > *,
+body.gf-ems .sp-stat {
+  background: #fff;
+  border: 1px solid var(--gf-line);
+  border-left-width: 1px;
+  border-radius: var(--gf-r-md);
+  box-shadow: var(--gf-shadow-1);
+}
+body.gf-ems .teacher-stat-grid strong,
+body.gf-ems .sp-stat strong {
+  font-family: var(--gf-display);
+  color: var(--gf-ink);
+  letter-spacing: -0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.gf-ems * {
+    transition: none !important;
+  }
+}
+
+/* ======================= Pass 2 fixes ======================= */
+body.gf-ems .sidebar .brand h2 {
+  color: #fff;
+  font-family: var(--gf-display);
+}
+body.gf-ems .sidebar .brand span {
+  color: rgba(215, 230, 223, 0.7);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Search fields: the wrapper is the field, the input inside is bare */
+body.gf-ems .top-search input,
+body.gf-ems .filter-search input,
+body.gf-ems .module-search input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.gf-ems .filter-search,
+body.gf-ems .module-search {
+  background: #fff;
+  border: 1px solid var(--gf-line);
+  border-radius: 10px;
+}
+body.gf-ems .filter-search:focus-within,
+body.gf-ems .module-search:focus-within {
+  border-color: var(--gf-leaf);
+  box-shadow: var(--gf-focus);
+}
+
+/* Login: the forest panel runs the full height */
+body.gf-ems .login-page {
+  align-items: stretch;
+  justify-content: stretch;
+}
+body.gf-ems .login-showcase {
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+@media (max-width: 860px) {
+  body.gf-ems .login-showcase {
+    min-height: auto;
+  }
+}
+
+/* Dashboard hero: no leftover decoration */
+body.gf-ems .page-heading.dashboard-page-heading > *:not(div):not(h1):not(h2):not(p):not(span):not(button) {
+  display: none;
+}
+
+/* Pending approvals: a list where waiting items show in marigold */
+body.gf-ems .quick-links {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+body.gf-ems .quick-links button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--gf-line);
+  border-radius: var(--gf-r-md);
+  background: #fff;
+  text-align: left;
+}
+body.gf-ems .quick-links button div strong {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-weight: 600;
+  color: var(--gf-ink);
+}
+body.gf-ems .quick-links button > span {
+  width: 34px;
+  height: 30px;
+  flex: 0 0 34px;
+  border-radius: 8px;
+  font-family: var(--gf-display);
+  font-weight: 700;
+  background: var(--gf-mist);
+  color: var(--gf-muted);
+}
+body.gf-ems .quick-links button[data-waiting="yes"] > span {
+  background: var(--gf-marigold);
+  color: var(--gf-forest);
+}
+body.gf-ems .quick-links button[data-waiting="yes"] {
+  border-color: #f0d6a8;
+}
+body.gf-ems .quick-links button:hover {
+  border-color: var(--gf-leaf);
+}
+
+/* Students page stats: label above, number below */
+body.gf-ems .student-directory-stat > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+body.gf-ems .student-directory-stat small {
+  color: var(--gf-muted);
+  font-size: 13px;
+}
+body.gf-ems .student-directory-stat strong {
+  margin-left: 0;
+}
+
+body.gf-ems .record-id {
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+body.gf-ems .module-status,
+body.gf-ems .status-badge {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* ======================= Pass 3 fixes ======================= */
+body.gf-ems .page-heading.dashboard-page-heading {
+  border: 0;
+}
+body.gf-ems .page-heading.dashboard-page-heading::after {
+  top: 0;
+  right: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+body.gf-ems .top-search input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+body.gf-ems .filter-search input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+body.gf-ems .module-search input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Teacher portal */
+body.gf-ems .teacher-welcome .teacher-eyebrow {
+  color: var(--gf-marigold);
+}
+body.gf-ems .teacher-welcome p {
+  color: rgba(255, 255, 255, 0.78);
+}
+body.gf-ems .teacher-stat-grid > * {
+  border-left-color: var(--gf-line);
+}
+body.gf-ems .teacher-stat-grid > * span,
+body.gf-ems .teacher-stat-grid > * p {
+  color: var(--gf-muted);
+}
+body.gf-ems .teacher-stat-grid strong {
+  font-size: 34px;
+}
+
+/* Student portal */
+body.gf-ems .sp-stat::after,
+body.gf-ems .sp-stat::before {
+  display: none;
+}
+body.gf-ems .sp-stat span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--gf-muted);
+}
+body.gf-ems .sp-stat strong {
+  font-size: 30px;
+}
+body.gf-ems .sp-tabs button {
+  border-radius: 999px;
+}
+body.gf-ems .teacher-stat-grid article::before {
+  display: none;
+}
+
+/* ======================= Pass 4: page structure ======================= */
+/* The generic page description and date repeat what each module says; module pages carry their own intro. */
+body.gf-ems .page-heading:not(.dashboard-page-heading) .page-description,
+body.gf-ems .page-heading:not(.dashboard-page-heading) .eyebrow {
+  display: none;
+}
+body.gf-ems .module-eyebrow {
+  display: none;
+}
+body.gf-ems .module-intro h2 {
+  font-size: 21px;
+  margin: 0 0 4px;
+}
+body.gf-ems .module-intro p {
+  color: var(--gf-muted);
+}
+body.gf-ems .registration-generate-actions,
+body.gf-ems .heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Tabs: one pattern everywhere */
+body.gf-ems .registration-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 6px 0 14px;
+  background: var(--gf-mist-2);
+  border-radius: 12px;
+}
+body.gf-ems .registration-tabs button {
+  border: 0;
+  background: transparent;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font: 600 14px var(--gf-body);
+  color: var(--gf-muted);
+  cursor: pointer;
+}
+body.gf-ems .registration-tabs button.active,
+body.gf-ems .registration-tabs button[aria-selected="true"] {
+  background: #fff;
+  color: var(--gf-ink);
+  box-shadow: var(--gf-shadow-1);
+}
+body.gf-ems .academic-structure-tab {
+  border-radius: 999px;
+  border: 1px solid var(--gf-line);
+  background: #fff;
+  color: var(--gf-text);
+}
+body.gf-ems .academic-structure-tab.active {
+  background: var(--gf-forest);
+  border-color: var(--gf-forest);
+  color: #fff;
+}
+body.gf-ems .academic-structure-tab span {
+  color: inherit;
+  opacity: 0.7;
+}
+body.gf-ems .registration-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 14px;
+}
+body.gf-ems .registration-filters input,
+body.gf-ems .registration-filters select {
+  min-height: 40px;
+  padding: 0 12px;
+  min-width: min(320px, 100%);
+}
+
+/* Column names that come from field keys start with a capital */
+body.gf-ems .academic-structure-table th::first-letter {
+  text-transform: uppercase;
+}
+
+/* ======================= Admin header on phones ======================= */
+@media (max-width: 680px) {
+  body.gf-ems .topbar-right {
+    min-width: 0;
+    gap: 6px;
+  }
+  body.gf-ems .topbar-right .admin-details,
+  body.gf-ems .topbar-right .header-profile > span:not(.admin-avatar),
+  body.gf-ems .topbar-right .header-profile svg {
+    display: none;
+  }
+  body.gf-ems .header-profile {
+    padding: 0;
+    min-width: 0;
+  }
+}
+
+/* ======================= Pass 5 ======================= */
+body.gf-ems .module-row-actions button,
+body.gf-ems .module-row-actions .danger {
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  font-weight: 600;
+  color: var(--gf-leaf-2);
+}
+body.gf-ems .module-row-actions .danger {
+  color: var(--gf-brick);
+}
+body.gf-ems .module-status.upcoming,
+body.gf-ems .module-status.scheduled {
+  background: var(--gf-sky-soft);
+  color: #2b5676;
+}
+body.gf-ems .module-status.ongoing {
+  background: var(--gf-leaf-soft);
+  color: var(--gf-leaf-2);
+}
+body.gf-ems .module-stat strong {
+  font-family: var(--gf-display);
+  font-size: 30px;
+  color: var(--gf-ink);
+  letter-spacing: -0.02em;
+}
+body.gf-ems .fee-page-header .eyebrow { display: none; }
+body.gf-ems .fee-page-header h2,
+body.gf-ems .fee-reports-title {
+  font-family: var(--gf-display);
+  font-size: 21px !important;
+  color: var(--gf-ink) !important;
+  letter-spacing: -0.01em;
+}
+body.gf-ems .fee-summary-card strong {
+  font-family: var(--gf-display);
+  font-size: 30px;
+  color: var(--gf-ink);
+  letter-spacing: -0.02em;
+}
+body.gf-ems .student-filters > input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 42px;
+  min-width: 210px;
+  padding: 0 12px;
+  border: 1px solid var(--gf-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--gf-ink);
+  font: inherit;
+}
+body.gf-ems .student-filters > .form-hint { color: var(--gf-muted); }

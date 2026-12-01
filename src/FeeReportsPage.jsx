@@ -27,7 +27,7 @@ function localDate(offset = 0) {
 const money = (value) => `৳${Number(value || 0).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const field = { padding: "9px 11px", border: "1px solid #d8deea", borderRadius: 9, background: "#fff", color: "#172033" };
 const button = { border: "1px solid #d8deea", borderRadius: 9, padding: "8px 12px", background: "#fff", color: "#344054", cursor: "pointer", fontWeight: 600 };
-const primary = { ...button, background: "#1d4ed8", borderColor: "#1d4ed8", color: "#fff" };
+const primary = { ...button, background: "#186446", borderColor: "#186446", color: "#fff" };
 const cell = { padding: "9px 10px", borderBottom: "1px solid #eef1f6", textAlign: "left" };
 const EMPTY = { fee_code: "", fee_name: "", description: "" };
 
@@ -93,8 +93,7 @@ export default function FeeReportsPage() {
 
   return (
     <section className="surface" style={{ marginTop: 24, padding: 24 }}>
-      <p style={{ margin: "0 0 6px", fontSize: 11, letterSpacing: 1.2, fontWeight: 700, color: "#64748b" }}>FINANCE AND ACCOUNTS</p>
-      <h2 style={{ margin: 0, fontSize: 24, color: "#172033" }}>Fee Reports</h2>
+      <h2 className="fee-reports-title" style={{ margin: 0, fontSize: 24, color: "#172033" }}>Fee reports</h2>
       <p style={{ margin: "7px 0 18px", color: "#667085", fontSize: 14 }}>Fee categories and a financial report from the recorded invoices and payments.</p>
       {error && <div role="alert" style={{ padding: 12, borderRadius: 9, background: "#fef3f2", color: "#b42318", marginBottom: 14 }}>{error}</div>}
       {notice && <div role="status" style={{ padding: 12, borderRadius: 9, background: "#ecfdf3", color: "#027a48", marginBottom: 14 }}>{notice}</div>}

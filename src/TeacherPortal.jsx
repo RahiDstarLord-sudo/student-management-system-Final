@@ -328,8 +328,8 @@ export default function TeacherPortal({ user, onLogout }) {
         .teacher-profile-form input:focus,
         .teacher-profile-form select:focus,
         .teacher-profile-form textarea:focus {
-          outline: 2px solid #93c5fd;
-          border-color: #2563eb;
+          outline: 2px solid #9fd3b8;
+          border-color: #1f7a55;
         }
 
         .teacher-profile-form input[readonly] {
@@ -359,7 +359,7 @@ export default function TeacherPortal({ user, onLogout }) {
           border: 0;
           border-radius: 8px;
           padding: 11px 18px;
-          background: #1d4ed8;
+          background: #186446;
           color: #fff;
           font-weight: 700;
           cursor: pointer;
@@ -441,7 +441,7 @@ export default function TeacherPortal({ user, onLogout }) {
       <main className="teacher-portal-main" id="teacher-overview">
         <section className="teacher-welcome">
           <div>
-            <p className="teacher-eyebrow">TEACHER DASHBOARD</p>
+            <p className="teacher-eyebrow">Teacher dashboard</p>
             <h1>Welcome, {profile.name || "Teacher"}</h1>
             <p>
               {profile.department || "Greenfield University"}{" "}

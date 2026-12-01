@@ -158,12 +158,12 @@ export default function AnnouncementsPage() {
           <table className="student-table">
             <thead>
               <tr>
-                <th>TITLE</th>
-                <th>AUDIENCE</th>
-                <th>STATUS</th>
-                <th>PUBLISHED</th>
-                <th>SHOWN UNTIL</th>
-                <th>ACTION</th>
+                <th>Title</th>
+                <th>Audience</th>
+                <th>Status</th>
+                <th>Published</th>
+                <th>Shown until</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>

@@ -47,9 +47,9 @@ function authHeaders(extra = {}) {
 ========================================================= */
 
 const navigation = [
-  { heading: "OVERVIEW", items: [{ label: "Dashboard", icon: "DB" }] },
+  { heading: "Overview", items: [{ label: "Dashboard", icon: "DB" }] },
   {
-    heading: "ACADEMIC",
+    heading: "Academic",
     items: [
       { label: "Students", icon: "ST" },
       { label: "Registration & IDs", icon: "ID" },
@@ -69,7 +69,7 @@ const navigation = [
     ],
   },
   {
-    heading: "ADMINISTRATION",
+    heading: "Administration",
     items: [
       { label: "Fees & Payments", icon: "FE" },
       { label: "Fee Reports", icon: "FR" },
@@ -530,7 +530,7 @@ if (user.role !== "admin") {
 
           <div>
             <h2>Greenfield</h2>
-            <span>UNIVERSITY PORTAL</span>
+            <span>University portal</span>
           </div>
 
           <button
@@ -833,7 +833,7 @@ if (user.role !== "admin") {
             <section className="student-management-page">
               <div className="student-directory-intro">
                 <div className="student-directory-copy">
-                  <span className="student-directory-kicker">ACADEMIC RECORDS</span>
+                  <span className="student-directory-kicker">Academic records</span>
                   <h2>Student directory</h2>
                   <p>Review student profiles, track enrollment status, and manage academic records from one place.</p>
                 </div>
@@ -1530,11 +1530,11 @@ function CourseManagementPage() {
             <table className="course-table">
               <thead>
                 <tr>
-                  <th>COURSE CODE</th>
-                  <th>COURSE NAME</th>
-                  <th>TEACHER</th>
-                  <th>CREDITS</th>
-                  <th>ACTIONS</th>
+                  <th>Course code</th>
+                  <th>Course name</th>
+                  <th>Teacher</th>
+                  <th>Credits</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
 
@@ -1833,12 +1833,12 @@ function LeaveRequestsPage() {
           <table className="student-table">
             <thead>
               <tr>
-                <th>REQUESTER</th>
-                <th>TYPE</th>
-                <th>DATES</th>
-                <th>REASON</th>
-                <th>STATUS</th>
-                <th>REVIEW</th>
+                <th>Requester</th>
+                <th>Type</th>
+                <th>Dates</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Review</th>
               </tr>
             </thead>
 
@@ -2113,10 +2113,10 @@ function AttendanceManagementPage() {
           <table className="student-table">
             <thead>
               <tr>
-                <th>STUDENT ID</th>
-                <th>STUDENT</th>
-                <th>COURSE</th>
-                <th>ATTENDANCE STATUS</th>
+                <th>Student ID</th>
+                <th>Student</th>
+                <th>Course</th>
+                <th>Attendance status</th>
               </tr>
             </thead>
 
@@ -2435,8 +2435,8 @@ function FeeManagementPage({ students }) {
               <table className="student-table fee-table">
                 <thead>
                   <tr>
-                    <th>INVOICE</th><th>STUDENT</th><th>DESCRIPTION</th><th>AMOUNT</th>
-                    <th>PAID</th><th>DUE</th><th>DUE DATE</th><th>STATUS</th><th>ACTIONS</th>
+                    <th>Invoice</th><th>Student</th><th>Description</th><th>Amount</th>
+                    <th>Paid</th><th>Due</th><th>Due date</th><th>Status</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2737,7 +2737,7 @@ function ResultsManagementPage({ students }) {
           <SuccessToast message={message} onDismiss={() => setMessage("")} />
           {selectedCourse && <>
             <div className="section-heading"><div><h2>Saved examination marks</h2><p>Marks recorded for the selected examination course.</p></div></div>
-            <div className="table-scroll"><table className="student-table"><thead><tr><th>STUDENT ID</th><th>STUDENT</th><th>MARKS</th><th>STATUS</th></tr></thead><tbody>
+            <div className="table-scroll"><table className="student-table"><thead><tr><th>Student ID</th><th>Student</th><th>Marks</th><th>Status</th></tr></thead><tbody>
               {savedMarks.length ? savedMarks.map(row => <tr key={row.id}><td>{row.student_id}</td><td>{row.student_name}</td><td>{Number(row.marks).toFixed(2)} / {Number(selectedCourse.max_marks).toFixed(2)}</td><td>{Number(row.marks) >= Number(selectedCourse.pass_marks) ? "Pass" : "Fail"}</td></tr>) : <tr><td colSpan="4">No marks entered for this course yet.</td></tr>}
             </tbody></table></div>
           </>}
@@ -2749,7 +2749,7 @@ function ResultsManagementPage({ students }) {
             </button>
           </div>
           {summaryLoading ? <p>Calculating results...</p> : (
-            <div className="table-scroll"><table className="student-table"><thead><tr><th>STUDENT ID</th><th>STUDENT</th><th>COURSES</th><th>AVERAGE</th><th>GPA</th><th>RESULT</th></tr></thead><tbody>
+            <div className="table-scroll"><table className="student-table"><thead><tr><th>Student ID</th><th>Student</th><th>Courses</th><th>Average</th><th>GPA</th><th>Result</th></tr></thead><tbody>
               {groupedSummary.length ? groupedSummary.map(student => <tr key={student.student_id}><td>{student.student_id}</td><td>{student.student_name}</td><td>{student.courses.length}</td><td>{student.percentage}%</td><td>{student.gpa}</td><td>{student.status}</td></tr>) : <tr><td colSpan="6">No marks available to calculate for this examination.</td></tr>}
             </tbody></table></div>
           )}
@@ -2764,7 +2764,7 @@ function ResultsManagementPage({ students }) {
             <button type="button" className="button button-primary" onClick={loadStudentHistory} disabled={!selectedHistoryStudent || historyLoading}>{historyLoading ? "Loading..." : "View marksheet"}</button>
             {studentHistory.length > 0 && <button type="button" className="button" onClick={() => window.print()}>Print marksheet</button>}
           </div>
-          {studentHistory.length > 0 && <div className="table-scroll"><table className="student-table"><thead><tr><th>EXAMINATION</th><th>COURSE</th><th>MARKS</th><th>PERCENTAGE</th><th>GRADE</th><th>POINT</th><th>STATUS</th></tr></thead><tbody>
+          {studentHistory.length > 0 && <div className="table-scroll"><table className="student-table"><thead><tr><th>Examination</th><th>Course</th><th>Marks</th><th>Percentage</th><th>Grade</th><th>Point</th><th>Status</th></tr></thead><tbody>
             {studentHistory.map((row, index) => <tr key={`${row.examination_id}-${row.exam_course_id}-${index}`}><td>{row.examination_name} ({row.academic_year})</td><td>{row.course_code} - {row.course_name}</td><td>{Number(row.marks).toFixed(2)} / {Number(row.max_marks).toFixed(2)}</td><td>{Number(row.percentage).toFixed(2)}%</td><td>{row.grade}</td><td>{Number(row.point).toFixed(2)}</td><td>{row.status}</td></tr>)}
           </tbody></table></div>}
           {selectedHistoryStudent && !historyLoading && studentHistory.length === 0 && <p>No published results found for this student.</p>}
@@ -2800,12 +2800,12 @@ function StudentTable({ students, onDelete, onEdit }) {
       <table className="student-table">
         <thead>
           <tr>
-            <th>STUDENT</th>
-            <th>STUDENT ID</th>
-            <th>COURSE</th>
-            <th>YEAR</th>
-            <th>STATUS</th>
-            <th>ACTION</th>
+            <th>Student</th>
+            <th>Student ID</th>
+            <th>Course</th>
+            <th>Year</th>
+            <th>Status</th>
+            <th>Action</th>
           </tr>
         </thead>
 
@@ -2924,6 +2924,15 @@ function LoginPage({ onLogin, onRegister }) {
 
   return (
     <div className="login-page">
+      <aside className="login-showcase" aria-hidden="true">
+        <div className="login-showcase-brand"><span className="brand-mark">G</span>Greenfield University</div>
+        <p className="login-showcase-statement">Classes, results and fees for the whole campus, in one place.</p>
+        <ul className="login-showcase-roles">
+          <li>Administration</li>
+          <li>Teachers</li>
+          <li>Students</li>
+        </ul>
+      </aside>
       <form className="login-card" onSubmit={submit}>
         <div className="brand-mark">G</div>
 
@@ -2965,21 +2974,8 @@ function LoginPage({ onLogin, onRegister }) {
         </button>
 
 
-        <button
-          type="button"
-          onClick={onRegister}
-          style={{
-            width: "100%",
-            marginTop: "14px",
-            padding: "10px",
-            background: "transparent",
-            border: "none",
-            color: "#2563eb",
-            cursor: "pointer",
-            fontWeight: 600,
-          }}
-        >
-          New Student? Register Here
+        <button type="button" className="login-register" onClick={onRegister}>
+          New student? Register with your Student ID
         </button>
 
         </form>

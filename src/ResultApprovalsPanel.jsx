@@ -71,7 +71,7 @@ export default function ResultApprovalsPanel({ examinationId, published, onChang
       {error && <p style={{ color: "#c0392b" }}>{error}</p>}
       {notice && <p style={{ color: "#027a48" }}>{notice}</p>}
       <div className="table-scroll"><table className="student-table">
-        <thead><tr><th>COURSE</th><th>ELIGIBLE</th><th>MARKED</th><th>MISSING</th><th>STATUS</th><th>NOTE</th><th /></tr></thead>
+        <thead><tr><th>Course</th><th>Eligible</th><th>Marked</th><th>Missing</th><th>Status</th><th>Note</th><th /></tr></thead>
         <tbody>
           {rows.length ? rows.map((row) => (
             <tr key={row.examCourseId}>
