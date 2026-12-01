@@ -301,10 +301,10 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Admin pages after a browser reload fixed in Block BB (see the BB work log); Phase 13 global UI/UX review continues.
+Teachers, Teacher Profile Approvals and Announcements brought to the module page style in Block BC (see the BC work log); Phase 13 global UI/UX review continues.
 
 LAST VERIFIED RESULT:
-- Block BB: backend suite 264/264 (database unreachable), production build passed; all 21 admin pages opened directly after a reload render the same as after visiting every page (screenshot comparison, 0.0% difference).
+- Block BC: backend suite 267/267 (database unreachable), production build passed; the three pages checked in the browser at 1440px and 390px (no horizontal overflow, smallest text 12px).
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
@@ -1062,3 +1062,14 @@ Fix: RegistrationManagementPage.jsx and CourseRequestsPage.jsx import AdminModul
 Evidence: before the fix the two pages opened after a reload had no AdminModules.css and rendered unstyled; after it, each of the 21 admin pages opened directly after a reload matches the same page after visiting every page (screenshot difference 0.0%). Reload keeps the page for all 21; back returns to the previous page. Test adminPageReload.test.js (3) fails on the old page files.
 
 Next: Phase 13 global UI/UX review, then Phase 14 security and QA.
+
+<!-- TRACKER-UPDATE-UI-BC -->
+## Work Log — 2026-12-01 (UI Block BC: Teachers, Teacher Profile Approvals, Announcements; frontend only)
+
+Requested by the user: give these three pages the same fonts and UI as the other modules.
+
+Measured in the browser against Examinations (the reference module page): the Teachers table used 9 to 10px text, Plus Jakarta Sans for the summary numbers and DM Sans for the row buttons, with a capitals eyebrow (ACADEMIC STAFF); Teacher Profile Approvals had capitals table headings and change tags, title-case labels (Administrator Note, Approve Changes) and a heading that touched the card edge; Announcements had an unstyled form (inputs inline with their labels, a one-line title field) and 9px status pills.
+
+Changes: theme rules in src/styles/ems-theme.css give all three the module scale (section heading 21px Bricolage Grotesque, description 13px, summary numbers 30px, panel heading 19px, table headings and cells 13px in Inter, sentence case), text buttons for Edit and Delete, and themed fields. Announcements gets a laid-out form (title, text, audience and date side by side, save button) and themed error and success messages; Teacher Profile Approvals uses sentence-case labels and the heading Profile change requests. No behaviour, API or data change.
+
+Evidence: computed styles match Examinations (table text 13px, summary numbers 30px Bricolage); no horizontal overflow at 1440px or 390px; Teachers edit form checked. Test adminPageStyling.test.js (3).

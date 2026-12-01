@@ -130,7 +130,7 @@ export default function TeacherProfileApprovalsPage() {
     <section className="surface teacher-profile-approval-page">
       <div className="section-heading">
         <div>
-          <h2>Teacher Profile Approvals</h2>
+          <h2>Profile change requests</h2>
           <p>
             Compare submitted profile changes with the current profile before
             approving or rejecting them.
@@ -163,7 +163,7 @@ export default function TeacherProfileApprovalsPage() {
         <p>Loading profile requests...</p>
       ) : requests.length === 0 ? (
         <div className="teacher-approval-empty">
-          <h3>No Pending Requests</h3>
+          <h3>No pending requests</h3>
           <p>No teacher profile updates are waiting for approval.</p>
         </div>
       ) : (
@@ -241,7 +241,7 @@ export default function TeacherProfileApprovalsPage() {
                 </div>
 
                 <label className="teacher-approval-note">
-                  Administrator Note
+                  Administrator note
                   <textarea
                     rows="3"
                     maxLength="1000"
@@ -275,7 +275,7 @@ export default function TeacherProfileApprovalsPage() {
                   >
                     {busyId === request.id
                       ? "Processing..."
-                      : "Approve Changes"}
+                      : "Approve changes"}
                   </button>
                 </div>
               </article>

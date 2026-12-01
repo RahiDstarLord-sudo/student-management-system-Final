@@ -1066,3 +1066,111 @@ body.gf-ems #teacher-leave td button[type="button"] {
   cursor: pointer;
 }
 body.gf-ems #teacher-messages li { border-bottom-color: var(--gf-line) !important; }
+
+/* ======================= Block BC: Teachers, Teacher Profile Approvals, Announcements =======================
+   Same type scale and surfaces as the module pages (Examinations, Registration & IDs). */
+
+/* --- Teachers --- */
+body.gf-ems .teacher-page-header .eyebrow { display: none; }
+body.gf-ems .teacher-page-header h2 {
+  font-family: var(--gf-display); font-size: 21px; font-weight: 750; letter-spacing: -0.015em; color: var(--gf-ink);
+}
+body.gf-ems .teacher-page-header p { font-size: 13px; font-weight: 400; color: var(--gf-muted); }
+body.gf-ems .teacher-summary-card {
+  padding: 17px 19px; border-radius: 13px; display: grid; gap: 7px;
+}
+body.gf-ems .teacher-summary-card span { font-size: 12px; font-weight: 600; color: var(--gf-muted); }
+body.gf-ems .teacher-summary-card strong {
+  font-family: var(--gf-display); font-size: 30px; font-weight: 700; letter-spacing: -0.02em; color: var(--gf-ink);
+}
+body.gf-ems .teacher-directory-card { padding: 21px; }
+body.gf-ems .teacher-directory-heading :is(h2, h3) {
+  font-family: var(--gf-display); font-size: 19px; font-weight: 700; letter-spacing: -0.015em; color: var(--gf-ink);
+}
+body.gf-ems .teacher-directory-heading p { font-size: 13px; color: var(--gf-muted); }
+body.gf-ems .teacher-filters :is(input, select) { min-height: 40px; font-size: 13px; }
+body.gf-ems .teacher-table th {
+  font-size: 13px; font-weight: 600; color: var(--gf-muted); text-transform: none; letter-spacing: 0;
+  padding: 12px 13px; background: var(--gf-mist);
+}
+body.gf-ems .teacher-table td { font-size: 13px; color: var(--gf-text); padding: 14px 13px; }
+body.gf-ems .teacher-table td strong { font-size: 13px; color: var(--gf-ink); }
+body.gf-ems .teacher-table td :is(small, span:not(.teacher-status)) { font-size: 12px; }
+body.gf-ems .teacher-table button {
+  font-family: var(--gf-body); font-size: 13px; font-weight: 600; border: 0; background: transparent;
+  padding: 4px 6px; color: var(--gf-leaf-2); border-radius: 6px; cursor: pointer;
+}
+body.gf-ems .teacher-table button:is(.danger, .button-danger, [class*="delete"]),
+body.gf-ems .teacher-table button:last-child { color: var(--gf-brick); }
+body.gf-ems .teacher-table button:only-child { color: var(--gf-leaf-2); }
+body.gf-ems .teacher-status { font-size: 12px; }
+body.gf-ems .teacher-field span { font-size: 13px; font-weight: 600; color: var(--gf-ink); }
+body.gf-ems .teacher-field :is(input, select, textarea) { min-height: 40px; font-size: 13px; }
+
+/* --- Teacher Profile Approvals --- */
+body.gf-ems .teacher-profile-approval-page > .section-heading h2 {
+  font-family: var(--gf-display); font-size: 21px; font-weight: 750; letter-spacing: -0.015em; color: var(--gf-ink);
+}
+body.gf-ems .teacher-profile-approval-page > .section-heading p { font-size: 13px; color: var(--gf-muted); }
+body.gf-ems .teacher-approval-card {
+  border: 1px solid var(--gf-line); border-radius: 18px; box-shadow: 0 1px 2px rgba(15, 59, 46, 0.06); padding: 21px;
+}
+body.gf-ems .teacher-approval-card-head h3 {
+  font-family: var(--gf-display); font-size: 19px; font-weight: 700; letter-spacing: -0.015em; color: var(--gf-ink);
+}
+body.gf-ems .teacher-approval-comparison { border-color: var(--gf-line); border-radius: 12px; }
+body.gf-ems .teacher-approval-comparison-heading {
+  text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--gf-muted); background: var(--gf-mist);
+}
+body.gf-ems .teacher-approval-field-label,
+body.gf-ems .teacher-approval-value { font-size: 13px; }
+body.gf-ems .teacher-approval-value { color: var(--gf-text); }
+body.gf-ems .teacher-approval-change-tag {
+  text-transform: none; font-size: 11px; color: var(--gf-marigold-ink); background: var(--gf-marigold-soft);
+}
+body.gf-ems .teacher-approval-mobile-label { text-transform: none; letter-spacing: 0; }
+body.gf-ems .teacher-approval-note { font-size: 13px; font-weight: 600; color: var(--gf-ink); }
+body.gf-ems .teacher-approval-note textarea {
+  border: 1px solid var(--gf-line); border-radius: 10px; font: inherit; font-weight: 400; padding: 10px 12px;
+}
+
+/* --- Announcements --- */
+body.gf-ems .announcements-page > .section-heading h2 {
+  font-family: var(--gf-display); font-size: 21px; font-weight: 750; letter-spacing: -0.015em; color: var(--gf-ink);
+}
+body.gf-ems .announcements-page > .section-heading p { font-size: 13px; color: var(--gf-muted); }
+body.gf-ems .announcements-page > .section-heading select {
+  min-height: 40px; padding: 0 12px; font-size: 13px; border: 1px solid var(--gf-line); border-radius: 10px; background: #fff;
+}
+.announcement-form {
+  display: grid; gap: 14px; max-width: 720px; margin: 16px 0 24px; padding: 20px;
+  border: 1px solid var(--gf-line, #d6e1db); border-radius: 14px; background: var(--gf-mist, #eef3f0);
+}
+.announcement-form h3 {
+  margin: 0; font-family: var(--gf-display, inherit); font-size: 17px; font-weight: 700; color: var(--gf-ink, #15241e);
+}
+.announcement-form label {
+  display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--gf-ink, #15241e);
+}
+.announcement-form :is(input, select, textarea) {
+  width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--gf-line, #d6e1db); border-radius: 10px;
+  background: #fff; color: var(--gf-ink, #15241e); font: inherit; font-weight: 400; box-sizing: border-box;
+}
+.announcement-form textarea { min-height: 120px; resize: vertical; }
+.announcement-form :is(input, select, textarea):focus-visible {
+  outline: none; border-color: var(--gf-leaf, #1f7a55); box-shadow: var(--gf-focus, 0 0 0 3px rgba(31, 122, 85, 0.2));
+}
+.announcement-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.announcement-form-actions { display: flex; gap: 8px; }
+.announcement-alert { margin: 8px 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.announcement-alert.error { color: var(--gf-brick, #c2412d); background: var(--gf-brick-soft, #fbe9e6); }
+.announcement-alert.success { color: var(--gf-leaf-2, #186446); background: var(--gf-leaf-soft, #e3f1ea); }
+@media (max-width: 680px) { .announcement-form-row { grid-template-columns: 1fr; } }
+body.gf-ems .teacher-profile-approval-page {
+  padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+body.gf-ems .teacher-profile-approval-page > .section-heading { margin-bottom: 18px; }
+body.gf-ems .announcements-page .status { font-size: 12px; padding: 3px 10px; }
+body.gf-ems .announcements-page .student-table td .record-id { font-size: 11px; color: var(--gf-muted); }
+body.gf-ems .announcements-page .student-table td { font-size: 13px; }
+body.gf-ems .teacher-record-count { font-size: 12px; color: var(--gf-muted); }

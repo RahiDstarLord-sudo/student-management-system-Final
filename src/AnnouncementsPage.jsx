@@ -102,7 +102,7 @@ export default function AnnouncementsPage() {
   const visible = items.filter((item) => filter === "All" || item.status === filter);
 
   return (
-    <section className="surface student-management">
+    <section className="surface student-management announcements-page">
       <div className="section-heading student-management-heading">
         <div>
           <h2>Announcements</h2>
@@ -116,11 +116,11 @@ export default function AnnouncementsPage() {
         </select>
       </div>
 
-      {error && <p style={{ color: "#c0392b" }} role="alert">{error}</p>}
-      {message && <p style={{ color: "#28764f" }}>{message}</p>}
+      {error && <p className="announcement-alert error" role="alert">{error}</p>}
+      {message && <p className="announcement-alert success" role="status">{message}</p>}
 
-      <form onSubmit={save} style={{ display: "grid", gap: 10, maxWidth: 640, margin: "12px 0 20px" }}>
-        <strong>{editingId ? `Edit announcement` : "New announcement"}</strong>
+      <form className="announcement-form" onSubmit={save}>
+        <h3>{editingId ? "Edit announcement" : "New announcement"}</h3>
         <label>
           Title
           <input required maxLength={180} value={form.title} onChange={update("title")} />
@@ -129,7 +129,7 @@ export default function AnnouncementsPage() {
           Text
           <textarea required maxLength={10000} rows={5} value={form.content} onChange={update("content")} />
         </label>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <div className="announcement-form-row">
           <label>
             Audience
             <select value={form.audience} onChange={update("audience")} disabled={editing && editing.status === "Published"}>
@@ -143,7 +143,7 @@ export default function AnnouncementsPage() {
             <input type="date" value={form.expiresOn} onChange={update("expiresOn")} />
           </label>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="announcement-form-actions">
           <button className="button button-primary" type="submit" disabled={saving}>
             {saving ? "Saving..." : editingId ? "Save changes" : "Save draft"}
           </button>
