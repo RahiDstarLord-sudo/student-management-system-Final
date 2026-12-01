@@ -518,7 +518,8 @@ function WeekGrid({ items, sections, editable, busyId, onMove }) {
   const ends = items.map(i => toMin(i.end_time));
   const first = Math.max(0, Math.min(8 * 60, ...starts) - 60) - (Math.max(0, Math.min(8 * 60, ...starts) - 60) % 60);
   const last = Math.min(24 * 60, Math.max(17 * 60, ...ends) + 60);
-  const shown = GRID_DAYS.filter(d => d !== "Friday" || items.some(i => i.day_of_week === "Friday"));
+  // The weekend days (Friday, Saturday) are shown only when they have a class.
+  const shown = GRID_DAYS.filter(d => !["Friday", "Saturday"].includes(d) || items.some(i => i.day_of_week === d));
   const height = (last - first) * PX_PER_MIN;
   const hours = [];
   for (let m = first; m < last; m += 60) hours.push(m);
@@ -920,6 +921,43 @@ export function TimetablePage() {
   }
 
   const [movingId, setMovingId] = useState(null);
+  const [autoModal, setAutoModal] = useState(false);
+  const [autoScope, setAutoScope] = useState({ department_id: "", academic_year_id: "", semester_id: "" });
+  const [autoReport, setAutoReport] = useState(null);
+
+  async function generateRoutine(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    setAutoReport(null);
+    try {
+      const response = await fetch(`${API_BASE}/timetable/generate`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          department_id: Number(autoScope.department_id),
+          academic_year_id: Number(autoScope.academic_year_id),
+          semester_id: Number(autoScope.semester_id)
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not build the routine.");
+      setAutoModal(false);
+      await refreshVersions(String(data.version.id));
+      setSelectedVersionId(String(data.version.id));
+      setView("schedule");
+      chooseLayout("grid");
+      setAutoReport(data);
+      setNotice(`Automatic routine created as a new Draft (version ${data.version.version_number}): ${data.placed} classes placed` +
+        (data.unplaced.length ? `, ${data.unplaced.length} could not be placed (listed below).` : ".") +
+        " Check it, drag classes to adjust, then publish.");
+    } catch (err) {
+      setNotice(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // Drag and drop in the grid: the class keeps everything but its day and times, and is saved
   // through the same PUT as Edit, so every timetable check runs. On a refusal nothing changes.
@@ -1204,6 +1242,14 @@ export function TimetablePage() {
             </button>
             <button
               className="module-button module-button-quiet"
+              onClick={() => { setAutoScope(selectedVersion ? { department_id: String(selectedVersion.department_id), academic_year_id: String(selectedVersion.academic_year_id), semester_id: String(selectedVersion.semester_id) } : { department_id: "", academic_year_id: "", semester_id: "" }); setAutoModal(true); }}
+              disabled={busy}
+              title="Build a class routine automatically into a new Draft"
+            >
+              Auto routine
+            </button>
+            <button
+              className="module-button module-button-quiet"
               onClick={createDraft}
               disabled={!selectedVersion || busy}
               title="Copy the selected version into a new Draft"
@@ -1357,6 +1403,20 @@ export function TimetablePage() {
         </div>
 
         {notice && <div className="module-notice">{notice}</div>}
+
+        {autoReport && (autoReport.unplaced.length > 0 || autoReport.without_teacher.length > 0) && String(autoReport.version.id) === String(selectedVersionId) && (
+          <div className="module-validation-list" role="status">
+            {autoReport.unplaced.length > 0 && <>
+              <strong>Not placed: add these by hand or change the limits, then publish</strong>
+              <ul>
+                {autoReport.unplaced.map((u, i) => (
+                  <li key={i}><span>{u.course_code}{u.section_code ? ` · Section ${u.section_code}` : ""}{u.teacher ? ` · ${u.teacher}` : ""} · {u.hours} h</span>{u.reason}</li>
+                ))}
+              </ul>
+            </>}
+            {autoReport.without_teacher.length > 0 && <p className="module-field-hint">No teacher is assigned for: {autoReport.without_teacher.join(", ")}. These classes were placed without a teacher; assign one in Teacher Course Assignments and then Edit the class.</p>}
+          </div>
+        )}
 
         {publishConflicts.length > 0 && (
           <div className="module-validation-list" role="alert">
@@ -1597,6 +1657,46 @@ export function TimetablePage() {
               busy={busy}
               label={editing ? "Update schedule" : extraDays.filter(d => d !== form.day_of_week).length ? `Add on ${extraDays.filter(d => d !== form.day_of_week).length + 1} days` : "Add to Draft"}
             />
+          </form>
+        </Modal>
+      )}
+
+      {autoModal && (
+        <Modal title="Automatic routine" onClose={() => setAutoModal(false)}>
+          <form className="module-form" onSubmit={generateRoutine}>
+            <div className="module-form-grid">
+              <Field label="Department">
+                <select required value={autoScope.department_id}
+                  onChange={e => setAutoScope({ ...autoScope, department_id: e.target.value, semester_id: "" })}>
+                  <option value="">Select department</option>
+                  {scopeOptions.departments.map(d => <option key={d.id} value={d.id}>{d.department_code} · {d.department_name}</option>)}
+                </select>
+              </Field>
+              <Field label="Academic year">
+                <select required value={autoScope.academic_year_id}
+                  onChange={e => setAutoScope({ ...autoScope, academic_year_id: e.target.value })}>
+                  <option value="">Select academic year</option>
+                  {scopeOptions.years.map(y => <option key={y.id} value={y.id}>{y.year_name}</option>)}
+                </select>
+              </Field>
+              <Field label="Semester">
+                <select required value={autoScope.semester_id} disabled={!autoScope.department_id}
+                  onChange={e => setAutoScope({ ...autoScope, semester_id: e.target.value })}>
+                  <option value="">{autoScope.department_id ? "Select semester" : "Select department first"}</option>
+                  {scopeOptions.semesters.filter(s => String(s.department_id) === String(autoScope.department_id))
+                    .map(s => <option key={s.id} value={s.id}>{s.semester_name}</option>)}
+                </select>
+              </Field>
+            </div>
+            <ul className="tt-rules">
+              <li>Sunday to Thursday, one-hour classes from 08:00 to 15:00, lunch 13:00–14:00.</li>
+              <li>A theory course meets once per credit each week, on different days (3 credits = 3 classes).</li>
+              <li>A lab (under 2 credits, or "Lab" in its name) meets once a week for 3 hours in a laboratory.</li>
+              <li>Every section of the semester gets its routine; teachers come from Teacher Course Assignments.</li>
+              <li>Teachers', rooms' and sections' other classes, teacher availability and weekly limits are respected.</li>
+              <li>The routine is saved as a new Draft. Nothing published is changed.</li>
+            </ul>
+            <FormActions onCancel={() => setAutoModal(false)} busy={busy} label="Build routine" />
           </form>
         </Modal>
       )}

@@ -1356,3 +1356,7 @@ body.gf-ems .tt-grid-ghost {
   background: rgba(31, 122, 85, .08); color: var(--gf-leaf); font-size: 12px; font-weight: 700; padding: 4px 6px; pointer-events: none;
 }
 body.gf-ems .tt-grid-hint { margin: 10px 0 0; font-size: 12px; color: var(--gf-muted); }
+
+/* Block BO: automatic routine rules list */
+body.gf-ems .tt-rules { margin: 0; padding: 12px 14px 12px 30px; border-radius: var(--gf-r-sm); background: var(--gf-mist); display: grid; gap: 5px; }
+body.gf-ems .tt-rules li { font-size: 13px; color: var(--gf-text); line-height: 1.45; }

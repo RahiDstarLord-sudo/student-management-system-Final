@@ -9,6 +9,7 @@ const {
   deleteTimetable,
   createTimetableBulk,
 } = require("../controllers/timetableController");
+const { generateRoutineDraft } = require("../controllers/routineController");
 
 const {
   requireAuth,
@@ -28,6 +29,14 @@ router.post(
   requireAuth,
   requirePermission("timetable.manage"),
   createTimetable
+);
+
+// Automatic routine for one department, year and semester, into a new Draft.
+router.post(
+  "/generate",
+  requireAuth,
+  requirePermission("timetable.manage"),
+  generateRoutineDraft
 );
 
 // One class on several days of a Draft, all or nothing.
