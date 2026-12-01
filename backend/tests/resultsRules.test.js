@@ -9,7 +9,8 @@ const read = (...p) => fs.readFileSync(path.join(root, ...p), "utf8");
 test("the student portal uses the grade and point the server calculated from the percentage", () => {
   const portal = read("src", "StudentPortal.jsx");
   assert.doesNotMatch(portal, /function gradeOf\(/, "no second grade scale in the portal");
-  assert.match(portal, /sum \+ Number\(row\.point \|\| 0\) \* Number\(row\.credit \|\| 0\)/);
+  // Points are weighted by the credit counted in GPA (rows outside GPA count 0; see publishedResults.test.js).
+  assert.match(portal, /sum \+ Number\(row\.point \|\| 0\) \* gpaCredit\(row\)/);
 });
 
 test("earlier results use the same field names as published examination results", () => {

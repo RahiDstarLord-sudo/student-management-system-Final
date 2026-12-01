@@ -106,13 +106,24 @@ function formatFeeDate(value) {
     : date.toLocaleDateString("en", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+// Rows marked in_gpa: false (Final pending, Midterm result missing, examination types outside
+// the course mark) are shown but carry no credit into GPA, CGPA or credit totals.
+function gpaCredit(row) {
+  return row.in_gpa === false ? 0 : Number(row.credit || 0);
+}
+
 function calcGpa(rows) {
-  const credits = rows.reduce((sum, row) => sum + Number(row.credit || 0), 0);
+  const credits = rows.reduce((sum, row) => sum + gpaCredit(row), 0);
   const points = rows.reduce(
-    (sum, row) => sum + Number(row.point || 0) * Number(row.credit || 0),
+    (sum, row) => sum + Number(row.point || 0) * gpaCredit(row),
     0
   );
-  return credits ? points / credits : 0;
+  return credits ? points / credits : null;
+}
+
+// GPA with no counted credit (for example every Final still pending) is shown as "--", not 0.00.
+function gpaText(value) {
+  return value === null || value === undefined ? "--" : value.toFixed(2);
 }
 
 function courseName(code, courses) {
@@ -637,7 +648,7 @@ function DashboardTab({ student, goTo, courses, timetable, timetableLoading, tim
   const feeSummary = getFeeSummary(dashboard.fees);
   const notifications = dashboard.notifications;
   const resultRows = dashboard.results;
-  const cgpa = resultRows.length ? calcGpa(resultRows).toFixed(2) : "--";
+  const cgpa = gpaText(calcGpa(resultRows));
   const latestSemester = [...new Set(resultRows.map((row) => row.semester))]
     .sort((a, b) => Number(String(b).match(/\d+/)?.[0] || 0) - Number(String(a).match(/\d+/)?.[0] || 0))[0];
   const latestRows = resultRows.filter((row) => row.semester === latestSemester).slice(0, 4);
@@ -960,19 +971,19 @@ function ResultsTab({ student }) {
 
   const semesterGpa = semesterRows.length
     ? calcGpa(semesterRows)
-    : 0;
+    : null;
 
   const cgpa = results.length
     ? calcGpa(results)
-    : 0;
+    : null;
 
   const totalCredits = results.reduce(
-    (sum, row) => sum + Number(row.credit || 0),
+    (sum, row) => sum + gpaCredit(row),
     0
   );
 
   const selectedCredits = semesterRows.reduce(
-    (sum, row) => sum + Number(row.credit || 0),
+    (sum, row) => sum + gpaCredit(row),
     0
   );
 
@@ -983,7 +994,7 @@ function ResultsTab({ student }) {
       semester,
       gpa: calcGpa(rows),
       credits: rows.reduce(
-        (sum, row) => sum + Number(row.credit || 0),
+        (sum, row) => sum + gpaCredit(row),
         0
       ),
       courses: rows.length,
@@ -1017,12 +1028,12 @@ function ResultsTab({ student }) {
           <div className="sp-stats">
             <div className="sp-stat">
               <span>Overall CGPA</span>
-              <strong>{cgpa.toFixed(2)}</strong>
+              <strong>{gpaText(cgpa)}</strong>
             </div>
 
             <div className="sp-stat">
               <span>Semester GPA</span>
-              <strong>{semesterGpa.toFixed(2)}</strong>
+              <strong>{gpaText(semesterGpa)}</strong>
             </div>
 
             <div className="sp-stat">
@@ -1032,7 +1043,7 @@ function ResultsTab({ student }) {
 
             <div className="sp-stat">
               <span>Completed Courses</span>
-              <strong>{results.length}</strong>
+              <strong>{results.filter((row) => row.in_gpa !== false).length}</strong>
             </div>
           </div>
 
@@ -1058,7 +1069,7 @@ function ResultsTab({ student }) {
                     }}
                   >
                     <strong>{report.semester}</strong>
-                    <strong>{report.gpa.toFixed(2)} / 5.00</strong>
+                    <strong>{gpaText(report.gpa)} / 5.00</strong>
                   </div>
 
                   <div
@@ -1071,7 +1082,7 @@ function ResultsTab({ student }) {
                   >
                     <div
                       style={{
-                        width: `${Math.min((report.gpa / 5) * 100, 100)}%`,
+                        width: `${Math.min(((report.gpa || 0) / 5) * 100, 100)}%`,
                         height: "100%",
                         background: "#21865b",
                         borderRadius: 20,
@@ -1132,7 +1143,7 @@ function ResultsTab({ student }) {
             <div className="sp-stats">
               <div className="sp-stat">
                 <span>Semester GPA</span>
-                <strong>{semesterGpa.toFixed(2)}</strong>
+                <strong>{gpaText(semesterGpa)}</strong>
               </div>
 
               <div className="sp-stat">
@@ -1162,11 +1173,15 @@ function ResultsTab({ student }) {
                 <tbody>
                   {semesterRows.map((row) => {
                     const grade = { grade: row.grade, point: Number(row.point || 0) };
+                    const outsideGpa = row.in_gpa === false;
 
                     return (
-                      <tr key={`${row.course_code}-${row.semester}`}>
+                      <tr key={`${row.course_code}-${row.semester}-${row.exam_name || ""}`}>
                         <td>{row.course_code}</td>
-                        <td>{row.course_name}</td>
+                        <td>
+                          {row.course_name}
+                          {row.exam_name && <small style={{ display: "block", color: "#64748b" }}>{row.exam_name}{outsideGpa ? ` · ${row.status}` : ""}</small>}
+                        </td>
                         <td>{Number(row.credit).toFixed(2)}</td>
                         <td>{Number(row.marks).toFixed(2)}</td>
                         <td>
@@ -1178,7 +1193,7 @@ function ResultsTab({ student }) {
                             {grade.grade}
                           </span>
                         </td>
-                        <td>{grade.point.toFixed(2)}</td>
+                        <td>{outsideGpa ? "—" : grade.point.toFixed(2)}</td>
                       </tr>
                     );
                   })}
@@ -1189,7 +1204,7 @@ function ResultsTab({ student }) {
                     <td colSpan="2"><strong>Total</strong></td>
                     <td><strong>{selectedCredits.toFixed(2)}</strong></td>
                     <td colSpan="3">
-                      <strong>GPA: {semesterGpa.toFixed(2)}</strong>
+                      <strong>GPA: {gpaText(semesterGpa)}</strong>
                     </td>
                   </tr>
                 </tfoot>
@@ -1218,7 +1233,7 @@ function ResultsTab({ student }) {
 
               <div>
                 <small>Overall CGPA</small>
-                <p>{cgpa.toFixed(2)} / 5.00</p>
+                <p>{gpaText(cgpa)} / 5.00</p>
               </div>
 
               <div>

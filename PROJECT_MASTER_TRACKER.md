@@ -80,8 +80,8 @@ Status fields are conservative. Presence of source code alone is not proof of wo
 | ATT-01 | Attendance CRUD/session workflow | Implemented (section roster, timetable day, 7-day teacher window, one session per class and day) | Teacher portal (390px), student tab, admin reports and correction (browser, sandbox) | Migration 006 | Sandbox HTTP 27/27 + browser 6/6 (Block AV) | teacherAttendanceRules, attendanceCorrection tests | VERIFIED IN SANDBOX |
 | EXAM-01 | Examination CRUD | Implemented (academic year and semester, dates in the year, safe delete) | Admin page; student Exams tab (browser, sandbox) | Migration 007 | Sandbox HTTP 27/27 + browser 5/5 (Block AV) | examinationScope.test.js | VERIFIED IN SANDBOX |
 | EXAM-02 | Exam course/component setup | Implemented (course of the exam's semester, pass marks not above maximum, schedule inside the exam dates, participation from the first exam day) | Admin page exists | Migration 007, 029 | Sandbox HTTP (Block AV) | examinationScope, examScheduleParticipation tests | VERIFIED IN SANDBOX |
-| EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after publication) | Present in app | Existing schema | Sandbox HTTP | resultsRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
-| EXAM-04 | Result calculation/publication | Implemented (approval per course before publication) | Result approval panel | Migrations 014, 030 | Sandbox HTTP | resultApproval.test.js | IMPLEMENTED — SANDBOX VERIFIED |
+| EXAM-03 | Marks entry | Implemented (eligible students only, no marks for Absent/Exempted, locked after submission and publication; assigned teacher only) | Teacher marks panel (browser, sandbox) | Existing schema | Sandbox HTTP 49/49 (Block AW) | resultsRules.test.js | VERIFIED IN SANDBOX |
+| EXAM-04 | Result calculation/publication | Course mark = Midterm 40% + Final 60% (decided 2026-12-01); one result per course; GPA only after the Final | Student Results: one row per course, Final pending shown outside GPA, GPA -- when nothing counts | Migrations 014, 030 | Sandbox HTTP 49/49 + browser (Block AW) | publishedResults.test.js (11), resultApproval.test.js | VERIFIED IN SANDBOX |
 | FEE-01 | Fee/invoice management | Implemented (categories, two-decimal amounts, no future payments, receipts, report) | Fees & Payments, Fee Reports | Migration 008 | Sandbox HTTP | feeRules.test.js | IMPLEMENTED — SANDBOX VERIFIED |
 | LEAVE-01 | Student and teacher leave workflow | Implemented | Student portal, teacher portal, admin Leave Requests | Migrations 024, 032 | Overlap check, review note, reviewer and time, cancel keeps history, decision notification | Unit + sandbox HTTP (21 checks) | VERIFIED IN SANDBOX |
 | DASH-01 | Administrator dashboard | Implemented | Admin Dashboard page | No schema change (GET /api/dashboard/admin) | Students, teachers, courses, enrollment by semester, attendance today and 30 days, fees, academic performance, pending approvals | Unit + sandbox HTTP (3 data sets) | VERIFIED IN SANDBOX |
@@ -193,6 +193,7 @@ P2 - structure and hygiene
 - Backend root holds dev-only scripts that write or delete rows (capacity-*.js, create-capacity-test-data.js, publish-capacity-*.js, seed.js). Never run on the live database; moving them under backend/scripts/dev-only needs approval.
 - Public registration limits (Block AQ observation, not changed): verify and submit each allow 5 requests per IP in 15 minutes, counting successful ones. Students registering together behind one campus network share an IP, so the sixth is refused for 15 minutes; behind a reverse proxy every client shares the proxy IP unless trust proxy is set. Needs a decision before admission days (Phase 15 deployment review).
 - Several active academic years (Block AS observation, not changed): student course selection always uses the active year with the latest start date, while registration approval lets the admin choose any active year. With two active years a student approved into the other one sees no approved courses on Course Selection. Live has one active year; decide whether only one year may be active.
+- Result rules still open (Block AW): Quiz, Practical and Supplementary examinations are shown but not part of the course mark; a Final without a published Midterm result and a Midterm marked Exempted keep the course out of GPA; the 5-point grade scale in backend/src/utils/gradeScale.js is unchanged. Decide these before they are used.
 - Large frontend files (App.jsx about 3,600 lines, StudentPortal.jsx about 2,100 lines); no refactor without a specific reason.
 
 P3 - plan items not started: responsive layout check (Phase 13), exports and print views, recurring and bulk scheduling, academic calendar validation, teacher workload limits, timetable notifications.
@@ -298,14 +299,14 @@ Capacity validation acceptance:
 ## 11. Execution Control
 
 CURRENT TASK:
-Phases 7 (Attendance) and 8 (Examinations) verified in Block AV with no code change (see the AV work log).
+Phase 9 Marks and results completed in Block AW with the decided course mark rule (see the AW work log).
 
 LAST VERIFIED RESULT:
-- Block AV: no code change; sandbox HTTP 27/27 (attendance) and 27/27 (examinations), browser 6/6 and 5/5.
+- Block AW: backend suite 250/250 (database unreachable), production build passed, sandbox HTTP 49/49, student Results checked in the browser.
 - wip/premium-redesign (b1b6863) is still local and not merged.
 
 NEXT ACTION:
-Phase 9 Marks and results (EXAM-03, EXAM-04): marks entry, submission, approval, publication and student grades. The GPA rule for Midterm and Final stays an institutional decision.
+Phase 10 Fees (FEE-01): categories, invoices, payments, receipts, semester fees and adjustments.
 
 REQUIRED APPROVALS:
 - Working rule (2026-11-29): every data or schema change is first run as a dry run and shown; it is applied only after the user approves it.
@@ -978,3 +979,18 @@ Examinations (27/27 HTTP, 5/5 browser): teacher and student refused on admin rou
 No defect found in these modules. Observation: the student Exams tab lists each paper by course and date without the examination name (for example Midterm); not changed.
 
 Next: Phase 9 Marks and results.
+
+<!-- TRACKER-UPDATE-PHASE9-AW -->
+## Work Log — 2026-12-01 (Phase 9 completion, Block AW: course mark rule, marks and results; no migration)
+
+Decision (user, 2026-12-01): the course mark is Midterm % x 0.40 + Final % x 0.60, and a course enters GPA/CGPA only when its Final is published.
+
+Sandbox end to end (49/49 HTTP): teacher and student refused on approvals and admin results; no result before publication; marks above maximum, negative, for a student outside the course, or by another teacher refused; entry, submission, lock after submission; admin approval list, return needs a reason, correction and resubmission, approval, publication; the student sees the result with a grade; marks locked after publication; the workflow is audited.
+
+Defect found and fixed: when a course had both a published Midterm and a published Final, each was listed as a separate course. A 3-credit course counted as 2 courses and 6 credits, and GPA was the plain average of the two. backend/src/utils/publishedExamResults.js now returns one row per course and semester: Midterm and Final combined with the decided weights (grade from the combined percentage; Pass when it reaches the equally weighted pass percentage), Final pending when only the Midterm is published, Midterm result missing when only the Final is published (both outside GPA). A student recorded Absent in a published examination scores 0 for it. Quiz, Practical and Supplementary are listed outside GPA. Student Results and the student dashboard count credit only for rows in GPA, list the examination under each course, show -- for points and GPA when nothing counts, and count completed courses from rows in GPA.
+
+Evidence: Midterm 72 and Final 30 give 46.80 (C, 2.00) for one course of 3 credits (before: 2 courses, 6 credits); a Midterm-only course shows Final pending with CGPA --. backend/tests/publishedResults.test.js rewritten for the rule (11 tests); resultsRules.test.js follows the new GPA weighting. Admin dashboard per-examination averages are unchanged. No stored marks or results were changed.
+
+Open (section 5): rules for Quiz, Practical, Supplementary, Exempted and a Final without a Midterm.
+
+Next: Phase 10 Fees.
