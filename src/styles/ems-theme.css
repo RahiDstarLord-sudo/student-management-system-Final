@@ -1314,3 +1314,6 @@ body.gf-ems .tt-tab-count {
   body.gf-ems .teacher-timetable-item { flex-wrap: wrap; }
 }
 body.gf-ems .tt-wrap-cell { white-space: normal; min-width: 180px; max-width: 280px; }
+
+/* Block BL: Excel export buttons beside Print / PDF */
+body.gf-ems :is(.teacher-export-actions, .sp-export-actions) { display: flex; gap: 8px; flex-shrink: 0; }

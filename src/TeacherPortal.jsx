@@ -6,6 +6,7 @@ import TeacherMessagesPanel from "./TeacherMessagesPanel";
 import TeacherLeavePanel from "./TeacherLeavePanel";
 import { TeacherNoticesPanel } from "./NotificationCenter";
 import { printTimetable } from "./timetablePrint";
+import { downloadXlsx, timetableSheets } from "./xlsxExport";
 import { holidayOn } from "./studentDashboardData.mjs";
 
 function localDateValue() {
@@ -683,9 +684,14 @@ export default function TeacherPortal({ user, onLogout }) {
                     <p>Your scheduled teaching sessions</p>
                   </div>
                   {timetable.length > 0 && (
-                    <button type="button" className="teacher-print-button" onClick={printMyTimetable}>
-                      Print / PDF
-                    </button>
+                    <div className="teacher-export-actions">
+                      <button type="button" className="teacher-print-button" onClick={() => downloadXlsx(`My timetable ${profile?.teacherId || profile?.teacher_id || user?.teacherCode || ""}`.trim(), timetableSheets(timetable, upcomingHolidays, { teacher: false }))}>
+                        Excel
+                      </button>
+                      <button type="button" className="teacher-print-button" onClick={printMyTimetable}>
+                        Print / PDF
+                      </button>
+                    </div>
                   )}
                 </div>
 

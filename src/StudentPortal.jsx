@@ -3,6 +3,7 @@ import "./StudentPortal.css";
 import { API_ORIGIN } from "./services/apiConfig";
 import { printReceipt } from "./feeReceipt";
 import { printTimetable } from "./timetablePrint";
+import { downloadXlsx, timetableSheets } from "./xlsxExport";
 import { getAttendanceSummary, getCurrentSemester, getFeeSummary, getSelectedCourseIds, getUpcomingClasses, getUpcomingExams } from "./studentDashboardData.mjs";
 import { AnnouncementList, NotificationList } from "./NotificationCenter";
 
@@ -1312,7 +1313,10 @@ function TimetableTab({ timetable = [], loading = false, error = "", holidays = 
             {entries.length} {entries.length === 1 ? "class" : "classes"}
           </span>
           {entries.length > 0 && (
-            <button type="button" className="sp-print-button" onClick={printRoutine}>Print / PDF</button>
+            <div className="sp-export-actions">
+              <button type="button" className="sp-print-button" onClick={() => downloadXlsx(`Class routine ${student?.id || ""}`.trim(), timetableSheets(entries, upcomingHolidays))}>Excel</button>
+              <button type="button" className="sp-print-button" onClick={printRoutine}>Print / PDF</button>
+            </div>
           )}
         </div>
         {printError && <p className="sp-muted" role="alert">{printError}</p>}

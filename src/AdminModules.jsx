@@ -3,6 +3,7 @@ import "./AdminModules.css";
 import { API_BASE } from "./services/apiConfig";
 import ExamSchedulePanel from "./ExamSchedulePanel";
 import { printTimetable } from "./timetablePrint";
+import { downloadXlsx, timetableSheets } from "./xlsxExport";
 
 const headers = () => ({
   Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
@@ -913,6 +914,47 @@ export function TimetablePage() {
     }
   }
 
+  async function versionHolidays() {
+    try {
+      const response = await fetch(`${API_BASE}/timetable/holidays`, { headers: headers() });
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data)) return [];
+      const start = selectedVersion?.start_date || "0000-01-01";
+      const end = selectedVersion?.end_date || "9999-12-31";
+      return data.filter(h => h.end_date >= start && h.start_date <= end);
+    } catch {
+      return [];
+    }
+  }
+
+  async function exportSelected() {
+    const entries = items.map(item => ({
+      ...item,
+      section_code: sections.find(sec => String(sec.id) === String(item.section_id))?.section_code || "",
+    }));
+    const sheets = timetableSheets(entries, await versionHolidays());
+    if (selectedVersion) {
+      try {
+        const response = await fetch(`${API_BASE}/timetable/workload?version_id=${selectedVersion.id}`, { headers: headers() });
+        const data = await response.json();
+        if (response.ok && Array.isArray(data.teachers) && data.teachers.length) {
+          sheets.push({
+            name: "Teacher workload",
+            rows: [["Teacher", "Teacher ID", "This timetable (h)", "Other timetables (h)", "Weekly total (h)", "Limit (h)", "Limit from", "Over the limit"],
+              ...data.teachers.map(t => [t.name, t.teacher_code, t.version_hours, t.other_hours, t.weekly_hours, t.limit, t.own_limit == null ? "College default" : "Own limit", t.over_limit ? "Yes" : "No"])],
+            widths: [24, 12, 18, 20, 16, 10, 16, 14],
+          });
+        }
+      } catch { /* the workbook is saved without the workload sheet */ }
+    }
+    const name = selectedVersion
+      ? `Timetable ${selectedVersion.department_name} ${selectedVersion.semester_name} ${selectedVersion.year_name} v${selectedVersion.version_number}`
+      : "Timetable legacy";
+    if (!downloadXlsx(name.replace(/[\\/:*?"<>|]+/g, " ").trim(), sheets)) {
+      setNotice("The browser could not save the Excel file.");
+    }
+  }
+
   async function printSelected() {
     let holidays = [];
     try {
@@ -1019,6 +1061,14 @@ export function TimetablePage() {
               title="Copy the selected version into a new Draft"
             >
               + New Draft
+            </button>
+            <button
+              className="module-button module-button-quiet"
+              onClick={exportSelected}
+              disabled={!selectedVersionId || loading}
+              title="Download the classes, holidays and teacher workload as an Excel file"
+            >
+              Excel
             </button>
             <button
               className="module-button module-button-quiet"
