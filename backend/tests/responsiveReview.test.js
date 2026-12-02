@@ -5,7 +5,7 @@ const path = require("path");
 
 // Phase 13 responsive review (Block BP): every admin page, the teacher portal and every student
 // tab were opened at 390px and 1440px; these rules removed the last side scroll and tiny text.
-const css = fs.readFileSync(path.join(__dirname, "..", "..", "src", "styles", "ems-theme.css"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "..", "..", "frontend", "src", "styles", "ems-theme.css"), "utf8");
 
 test("the header buttons wrap and the student attendance table scrolls inside its card on a phone", () => {
   const mobile = css.slice(css.lastIndexOf("@media (max-width: 760px)"));

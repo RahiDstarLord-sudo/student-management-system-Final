@@ -153,7 +153,7 @@ test("an earlier result for the same course and semester is not duplicated", () 
 });
 
 test("the student portal leaves rows outside GPA out of GPA, CGPA and credit totals", () => {
-  const portal = fs.readFileSync(path.join(__dirname, "..", "..", "src", "StudentPortal.jsx"), "utf8");
+  const portal = fs.readFileSync(path.join(__dirname, "..", "..", "frontend", "src", "StudentPortal.jsx"), "utf8");
   assert.match(portal, /return row\.in_gpa === false \? 0 : Number\(row\.credit \|\| 0\);/);
   assert.match(portal, /const credits = rows\.reduce\(\(sum, row\) => sum \+ gpaCredit\(row\), 0\);/);
   assert.doesNotMatch(portal, /sum \+ Number\(row\.credit \|\| 0\)/);

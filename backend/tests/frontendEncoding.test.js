@@ -5,7 +5,7 @@ const path = require("node:path");
 
 // UTF-8 text that was decoded as Windows-1252 and saved again shows up as sequences such as
 // "â–¦" (for a box icon) or "à§³" (for the Taka sign). Rendered pages must not contain them.
-const SRC = path.join(__dirname, "..", "..", "src");
+const SRC = path.join(__dirname, "..", "..", "frontend", "src");
 const MOJIBAKE = /[Â-ô][\u0080-¿ŒœŠšŸŽžƒˆ˜–—‘-„†-•…‰‹›€™]/;
 
 function sourceFiles(dir) {

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const { pathToFileURL } = require("url");
 
-const load = () => import(pathToFileURL(path.join(__dirname, "..", "..", "src", "academicStructureOptions.mjs")).href);
+const load = () => import(pathToFileURL(path.join(__dirname, "..", "..", "frontend", "src", "academicStructureOptions.mjs")).href);
 
 const lists = {
   departments: [{ id: 1, department_code: "CSE", status: "Active" }, { id: 2, department_code: "EEE", status: "Active" }, { id: 3, department_code: "OLD", status: "Inactive" }],

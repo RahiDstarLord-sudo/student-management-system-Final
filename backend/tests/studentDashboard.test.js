@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 
-const data = import("../../src/studentDashboardData.mjs");
+const data = import("../../frontend/src/studentDashboardData.mjs");
 
 test("student dashboard deduplicates selected course IDs from the signed-in student's semesters", async () => {
   const { getSelectedCourseIds } = await data;

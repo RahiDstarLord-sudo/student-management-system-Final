@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const SRC = path.join(__dirname, "../../src");
+const SRC = path.join(__dirname, "../../frontend/src");
 const app = fs.readFileSync(path.join(SRC, "App.jsx"), "utf8");
 
 // 1. Registration & IDs and Course Requests are loaded on their own (React.lazy). They used the

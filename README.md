@@ -5,36 +5,44 @@ React + Vite frontend and Express + MySQL backend.
 ## Project layout
 
 ```text
-student-management-system/
-├── src/                         # React application and page modules
-├── public/                      # Static public assets
-├── backend/
+Greenfield-Fresh/
+├── frontend/                    # React + Vite application
 │   ├── src/
-│   │   ├── config/               # Database configuration
-│   │   ├── controllers/          # API/business logic
-│   │   ├── middleware/           # Authentication, RBAC and rate limits
-│   │   ├── routes/               # API route definitions
-│   │   └── utils/                # Shared utilities and audit logging
-│   ├── database/
-│   │   ├── migrations/           # SQL schema changes
-│   │   ├── seeds/                # Seed data
-│   │   └── backups/              # Local SQL backup
-│   ├── .env.example              # Safe environment template
+│   │   ├── portal/              # Shared shell (sidebar, top bar, dark mode), UI kit, charts
+│   │   ├── student/             # Student portal pages
+│   │   ├── teacher/             # Teacher portal pages
+│   │   ├── admin/               # New admin pages (learning, rules, semesters, help)
+│   │   ├── services/            # API address and session guard
+│   │   ├── styles/              # Theme
+│   │   ├── App.jsx              # Login, routing, admin portal
+│   │   ├── StudentPortal.jsx    # Student portal
+│   │   └── TeacherPortal.jsx    # Teacher portal
+│   ├── public/
+│   ├── .env.example             # VITE_API_BASE
 │   ├── package.json
+│   └── vite.config.js
+├── backend/                     # Express + MySQL/MariaDB API
+│   ├── src/                     # config, controllers, middleware, routes, utils
+│   ├── database/migrations/     # SQL schema changes 001-038
+│   ├── schema/                  # Baseline for a fresh install
+│   ├── scripts/                 # migrate, preflight, backup, createAdmin, demoSeed, resetPassword
+│   ├── tests/
+│   ├── .env.example
 │   └── server.js
-├── docs/                         # Project notes and change history
-├── package.json                 # Frontend scripts/dependencies
-└── vite.config.js
+├── docs/PRODUCTION.md           # Release, backup and restore
+├── PROJECT_MASTER_TRACKER.md
+└── README.md
 ```
 
 ## Local setup
 
-### 1. Backend environment
+### 1. Environment
 
-In PowerShell, from the project root:
+In PowerShell, from the project folder:
 
 ```powershell
 Copy-Item .\backend\.env.example .\backend\.env
+Copy-Item .\frontend\.env.example .\frontend\.env
 ```
 
 Edit `backend/.env` and enter your own MySQL settings and a strong random `JWT_SECRET`.
@@ -42,16 +50,10 @@ Do not share or commit `.env`.
 
 ### 2. Install dependencies
 
-Frontend (project root):
-
 ```powershell
+cd .\frontend
 npm install
-```
-
-Backend:
-
-```powershell
-cd .\backend
+cd ..\backend
 npm install
 ```
 
@@ -65,10 +67,12 @@ npm start
 ```
 
 `npm start` runs `server.js`, which checks the settings first and changes no table.
+Keep this window open while you use the portal.
 
-Terminal 2 — frontend, from the project root:
+Terminal 2 — frontend:
 
 ```powershell
+cd .\frontend
 npm run dev
 ```
 
@@ -80,7 +84,6 @@ Backend: `http://localhost:5000`
 - Create/select the MySQL database named by `DB_NAME`.
 - Use the existing database and migration history for an existing installation.
 - SQL migrations are in `backend/database/migrations/`.
-- A database backup is in `backend/database/backups/greenfield_college_backup.sql`.
 
 **Important:** Do not import the backup over your current database unless you intentionally want to restore that snapshot. It may overwrite or duplicate data depending on how it is imported. Back up the live database first.
 
@@ -103,15 +106,15 @@ Backend environment (`backend/.env`):
 - `NODE_ENV=production` enables the production security-header policy and disables the localhost CORS allowance.
 - `FRONTEND_URL`: comma-separated list of browser origins allowed by CORS (required in production for the frontend to reach the API).
 
-Frontend: `VITE_API_BASE` (for example `https://api.example.edu/api`) is read at build time. Set it, then run `npm run build` in the project root and serve the `dist` folder with any static web server.
+Frontend: `VITE_API_BASE` in `frontend/.env` (for example `https://api.example.edu/api`) is read at build time. Set it, then run `npm run build` in `frontend` and serve `frontend/dist` with any static web server.
 
-Checks before a release: `npm test` in `backend` (all tests must pass), `npm run build` in the root, and `npm run preflight` in `backend` (settings, database connection, pending migrations; read only). Back up first with `npm run db:backup`. The full release, backup and restore procedure is in `docs/PRODUCTION.md`.
+Checks before a release: `npm test` in `backend` (all tests must pass), `npm run build` in `frontend`, and `npm run preflight` in `backend` (settings, database connection, pending migrations; read only). Back up first with `npm run db:backup`. The full release, backup and restore procedure is in `docs/PRODUCTION.md`.
 
 New installation: create an empty `greenfield_college` database, then run `node scripts/migrate.js fresh-install` from `backend`, then `npm run db:migrate`. `fresh-install` refuses a database that already has tables. It loads `backend/schema` (all tables, the `teacher_courses` triggers, and the roles and permissions) and records migrations 001-024 as baseline without running them; later migrations then run normally. Then create the first admin account with `node scripts/createAdmin.js <email>` (password is typed at a hidden prompt; refuses if an admin account already exists).
 
 ## Student and teacher portals (redesign, 2026-12-02)
 
-Both portals now share one frame (`src/portal/`): a sidebar grouped by area (collapsible on desktop,
+Both portals now share one frame (`frontend/src/portal/`): a sidebar grouped by area (collapsible on desktop,
 a drawer on phones), a top bar with breadcrumbs, a light/dark switch, a notification bell and a
 profile menu. The open page is kept in the address (`#/assignments`), so reload and Back keep it.
 
@@ -176,8 +179,8 @@ admin `admin@greenfield.edu`, teachers `GCT-2026-0001` to `GCT-2026-0005`, stude
 - `.env`, `node_modules`, `dist`, and `.git` are intentionally not included in this cleaned source package.
 - After downloading, create your own `backend/.env` from `.env.example`.
 - Install dependencies with `npm install` in both the root and `backend` folders.
-- Historical patch scripts and old code backups were separated from the active project; they are not required to run the current source.
+- One-off test scripts, backups and duplicate install notes were removed on 2026-12-02; the git history keeps them.
 
 ## Notes
 
-See `docs/DEVELOPMENT_NOTES.md` for the latest recorded development scope and `docs/CHANGELOG.txt` for historical notes.
+See `PROJECT_MASTER_TRACKER.md` for the feature register and change history, and `docs/PRODUCTION.md` for releases.

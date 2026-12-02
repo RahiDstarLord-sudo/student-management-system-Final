@@ -5,7 +5,7 @@ const path = require("node:path");
 
 // The admin Leave Requests page called leaveDays() and leaveDate() without defining them, so
 // the page went blank as soon as one request existed. Both helpers are now in App.jsx.
-const app = fs.readFileSync(path.join(__dirname, "../../src/App.jsx"), "utf8");
+const app = fs.readFileSync(path.join(__dirname, "../../frontend/src/App.jsx"), "utf8");
 function helper(name) {
   const start = app.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `${name} is defined in App.jsx`);

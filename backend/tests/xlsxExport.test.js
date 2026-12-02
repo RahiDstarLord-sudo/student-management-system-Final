@@ -10,7 +10,7 @@ function crc32(data) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-const lib = import("../../src/xlsxExport.js");
+const lib = import("../../frontend/src/xlsxExport.js");
 
 // Reads the stored (uncompressed) zip that xlsxBytes writes: name -> text, checking each CRC.
 function unzip(bytes) {

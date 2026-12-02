@@ -84,7 +84,7 @@ test("an examination paper cannot be set on a holiday", async () => {
 });
 
 test("upcoming classes skip a meeting that falls on a holiday", async () => {
-  const { getUpcomingClasses, holidayOn } = await import("../../src/studentDashboardData.mjs");
+  const { getUpcomingClasses, holidayOn } = await import("../../frontend/src/studentDashboardData.mjs");
   const monday = new Date(2026, 11, 14, 8, 0); // Monday 14 December 2026, 08:00
   const timetable = [{ id: 1, day_of_week: "Wednesday", start_time: "09:00", course_code: "CSE-101" }];
   const [plain] = getUpcomingClasses(timetable, monday, 5);

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
-const page = fs.readFileSync(path.join(__dirname, "..", "..", "src", "AdminModules.jsx"), "utf8");
+const page = fs.readFileSync(path.join(__dirname, "..", "..", "frontend", "src", "AdminModules.jsx"), "utf8");
 
 test("a class dragged in the grid is saved through the Edit route, so every timetable check runs", () => {
   const start = page.indexOf("async function moveEntry");

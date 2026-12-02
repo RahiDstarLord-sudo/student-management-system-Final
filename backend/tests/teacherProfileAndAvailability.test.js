@@ -59,7 +59,7 @@ test("availability is listed with YYYY-MM-DD dates", async () => {
 });
 
 test("the availability page uses the numeric teacher key, not the teacher code", () => {
-  const page = fs.readFileSync(path.join(__dirname, "..", "..", "src", "TeacherAvailabilityPage.jsx"), "utf8");
+  const page = fs.readFileSync(path.join(__dirname, "..", "..", "frontend", "src", "TeacherAvailabilityPage.jsx"), "utf8");
   assert.match(page, /<option key=\{t\.id\} value=\{t\.id\}>/);
   assert.match(page, /allTeachers\.find\(t => String\(t\.id\) === String\(id\)\)/);
 });

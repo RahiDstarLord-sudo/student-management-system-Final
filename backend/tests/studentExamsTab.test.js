@@ -5,7 +5,7 @@ const path = require("node:path");
 
 // Block BG: the student Exams tab names the examination of every paper, and the admit card covers
 // one examination at a time (a Midterm and a Final used to share one card titled after the first).
-const portal = fs.readFileSync(path.join(__dirname, "../../src/StudentPortal.jsx"), "utf8");
+const portal = fs.readFileSync(path.join(__dirname, "../../frontend/src/StudentPortal.jsx"), "utf8");
 const tab = portal.slice(portal.indexOf("function ExamsTab("), portal.indexOf("\n}\n", portal.indexOf("function ExamsTab(")));
 
 test("the schedule shows an Examination column with the examination name", () => {

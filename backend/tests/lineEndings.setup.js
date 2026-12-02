@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const SOURCE_DIRS = [path.resolve(__dirname, "..", "src"), path.resolve(__dirname, "..", "..", "src")];
+const SOURCE_DIRS = [path.resolve(__dirname, "..", "src"), path.resolve(__dirname, "..", "..", "frontend", "src")];
 const original = fs.readFileSync;
 
 fs.readFileSync = function readFileSyncLf(file, options) {

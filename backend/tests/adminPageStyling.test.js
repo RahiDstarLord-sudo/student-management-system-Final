@@ -5,7 +5,7 @@ const path = require("node:path");
 
 // Teachers, Teacher Profile Approvals and Announcements follow the same type scale and
 // surfaces as the other module pages (Block BC).
-const SRC = path.join(__dirname, "../../src");
+const SRC = path.join(__dirname, "../../frontend/src");
 const read = (f) => fs.readFileSync(path.join(SRC, f), "utf8");
 
 test("the announcement form is laid out by the theme, not by inline styles", () => {

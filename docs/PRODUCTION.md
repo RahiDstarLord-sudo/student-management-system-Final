@@ -23,7 +23,7 @@ A random secret in PowerShell:
 [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
 ```
 
-Frontend: `VITE_API_BASE` in the root `.env` (for example `https://portal.example.edu/api`) is read when
+Frontend: `VITE_API_BASE` in `frontend/.env` (for example `https://portal.example.edu/api`) is read when
 the frontend is built.
 
 ## 2. Release checklist
@@ -32,7 +32,7 @@ the frontend is built.
 2. `npm run db:migrate:status` — read only; shows pending migrations.
 3. If migrations are pending: `npm run db:migrate`, then `npm run db:migrate:status` again.
 4. `npm test` — every test must pass.
-5. In the project root: `npm run build` — the frontend goes to `dist/`.
+5. In `frontend`: `npm run build` — the frontend goes to `frontend/dist/`.
 6. `npm run preflight` — must end with `PREFLIGHT PASSED`. It checks the settings above, the database
    connection, that no migration is pending, and that the database and server agree on today's date.
    It prints names and results only, never a value from `.env`.
@@ -50,7 +50,7 @@ from the migrations (`backend/database/migrations`) and, on a new installation, 
 
 Keep it running with a service manager, for example NSSM on Windows (`nssm install GreenfieldAPI`,
 program `node`, arguments `server.js`, folder `...\backend`) or pm2 (`pm2 start server.js --name greenfield-api`).
-Serve `dist/` and forward `/api` to the API with the web server (IIS, nginx, Caddy) over HTTPS.
+Serve `frontend/dist/` and forward `/api` to the API with the web server (IIS, nginx, Caddy) over HTTPS.
 
 ## 4. Backups
 

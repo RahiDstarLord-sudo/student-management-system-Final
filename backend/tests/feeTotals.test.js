@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const db = require("../src/config/db");
 const { deleteFee } = require("../src/controllers/feeController");
-const data = import("../../src/studentDashboardData.mjs");
+const data = import("../../frontend/src/studentDashboardData.mjs");
 
 const createRes = () => ({ statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
 
@@ -45,8 +45,8 @@ test("cancelling only succeeds while the invoice has no payment, checked in the 
 });
 
 test("fee pages show taka with two decimals when there are paisa and use the shared totals", () => {
-  const app = fs.readFileSync(path.join(__dirname, "../../src/App.jsx"), "utf8");
-  const portal = fs.readFileSync(path.join(__dirname, "../../src/StudentPortal.jsx"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../../frontend/src/App.jsx"), "utf8");
+  const portal = fs.readFileSync(path.join(__dirname, "../../frontend/src/StudentPortal.jsx"), "utf8");
   assert.match(app, /function bdt\(n\)[\s\S]{0,200}minimumFractionDigits: Number\.isInteger\(v\) \? 0 : 2/);
   assert.ok(!/toLocaleString\("en-BD"\)/.test(app), "every fee amount goes through bdt()");
   assert.match(app, /invoice\.status !== "Cancelled"/);
