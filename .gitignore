@@ -47,3 +47,6 @@ pnpm-debug.log*
 # Migration and test files must always be tracked, whatever their name
 !backend/database/migrations/*.sql
 !backend/tests/*.test.js
+
+# Vite cache
+.vite/
