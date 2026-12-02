@@ -8,6 +8,61 @@ import { TeacherNoticesPanel } from "./NotificationCenter";
 import { printTimetable } from "./timetablePrint";
 import { downloadXlsx, timetableSheets } from "./xlsxExport";
 import { holidayOn } from "./studentDashboardData.mjs";
+import PortalShell, { useHashView } from "./portal/PortalShell";
+import { PageHeader } from "./portal/ui";
+import {
+  PasswordPage,
+  TeacherAnnouncementsPage,
+  TeacherAssignmentsPage,
+  TeacherCoursesPage,
+  TeacherDashboard,
+  TeacherMaterialsPage,
+  TeacherPerformancePage,
+} from "./teacher/TeacherPages";
+
+const TEACHER_NAV = [
+  { label: "Overview", items: [{ key: "overview", label: "Dashboard", icon: "dashboard" }] },
+  {
+    label: "Teaching",
+    items: [
+      { key: "courses", label: "My courses", icon: "courses" },
+      { key: "timetable", label: "My routine", icon: "calendar" },
+      { key: "attendance", label: "Attendance", icon: "checkCircle" },
+      { key: "students", label: "My students", icon: "users" },
+    ],
+  },
+  {
+    label: "Learning",
+    items: [
+      { key: "assignments", label: "Assignments", icon: "assignment" },
+      { key: "materials", label: "Course materials", icon: "folder" },
+      { key: "announcements", label: "Announcements", icon: "megaphone" },
+    ],
+  },
+  {
+    label: "Assessment",
+    items: [
+      { key: "marks", label: "Exam marks", icon: "exam" },
+      { key: "performance", label: "Performance", icon: "chart" },
+    ],
+  },
+  {
+    label: "Communication",
+    items: [
+      { key: "notices", label: "Notices", icon: "bell", notifications: true },
+      { key: "messages", label: "Messages", icon: "mail" },
+      { key: "leave", label: "Leave", icon: "leave" },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { key: "profile", label: "My profile", icon: "user" },
+      { key: "password", label: "Password", icon: "lock" },
+    ],
+  },
+];
+const TEACHER_KEYS = TEACHER_NAV.flatMap((group) => group.items.map((item) => item.key));
 
 function localDateValue() {
   const now = new Date();
@@ -47,6 +102,7 @@ async function apiRequest(path, options = {}) {
 }
 
 export default function TeacherPortal({ user, onLogout }) {
+  const [view, setView] = useHashView("overview", TEACHER_KEYS);
   const onLogoutRef = useRef(onLogout);
 
   useEffect(() => {
@@ -390,7 +446,7 @@ export default function TeacherPortal({ user, onLogout }) {
   ];
 
   return (
-    <div className="teacher-portal">
+    <>
       <style>{`
         .teacher-profile-panel {
           margin-top: 24px;
@@ -506,60 +562,33 @@ export default function TeacherPortal({ user, onLogout }) {
         }
       `}</style>
 
-      <header className="teacher-portal-header">
-        <div className="teacher-brand">
-          <div className="teacher-brand-mark">G</div>
-          <div>
-            <strong>Greenfield University</strong>
-            <span>TEACHER PORTAL</span>
-          </div>
-        </div>
-
-        <div className="teacher-account">
-          <div>
-            <strong>{profile.name || user?.name || "Teacher"}</strong>
-            <span>{profile.designation || "Teaching staff"}</span>
-          </div>
-          <button type="button" onClick={onLogout}>
-            Log out
-          </button>
-        </div>
-      </header>
-
-      <nav className="teacher-workspace-nav" aria-label="Teacher workspace">
-        <a href="#teacher-overview">Overview</a>
-        <a href="#teacher-courses">My courses</a>
-        <a href="#teacher-students">My students</a>
-        <a href="#teacher-attendance">Attendance</a>
-        <a href="#teacher-timetable">Timetable</a>
-        <a href="#teacher-marks">Exam marks</a>
-        <a href="#teacher-notices">Notices</a>
-        <a href="#teacher-messages">Messages</a>
-        <a href="#teacher-leave">Leave</a>
-        <a href="#teacher-profile">My profile</a>
-      </nav>
-
-      <main className="teacher-portal-main" id="teacher-overview">
-        <section className="teacher-welcome">
-          <div>
-            <p className="teacher-eyebrow">Teacher dashboard</p>
-            <h1>Welcome, {profile.name || "Teacher"}</h1>
-            <p>
-              {profile.department || "Greenfield University"}{" "}
-              {profile.teacherId ? `· ${profile.teacherId}` : ""}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="teacher-refresh"
-            onClick={loadDashboard}
-            disabled={loading}
-          >
-            Refresh data
-          </button>
-        </section>
-
+      <PortalShell
+        portalLabel="Teacher Portal"
+        nav={TEACHER_NAV.map((group) => ({
+          ...group,
+          items: group.items.map((item) => {
+            const summary = teacherDashboard?.summary || {};
+            if (item.key === "attendance" && summary.attendanceTasks) return { ...item, badge: summary.attendanceTasks, badgeTone: "warn" };
+            if (item.key === "marks" && summary.examinationTasks) return { ...item, badge: summary.examinationTasks, badgeTone: "bad" };
+            if (item.key === "notices" && summary.unreadNotifications) return { ...item, badge: summary.unreadNotifications };
+            return item;
+          }),
+        }))}
+        active={view}
+        onNavigate={setView}
+        onLogout={onLogout}
+        notificationsKey={view}
+        user={{
+          name: profile.name || user?.name || "Teacher",
+          code: profile.teacherId || profile.teacher_id || user?.teacherCode || "",
+          subtitle: [profile.designation, profile.department].filter(Boolean).join(" · ") || "Teaching staff",
+        }}
+        profileItems={[
+          { key: "profile", label: "My profile", icon: "user" },
+          { key: "password", label: "Change password", icon: "lock" },
+        ]}
+      >
+      <div className="teacher-portal-main">
         {error && (
           <div className="teacher-alert teacher-alert-error">{error}</div>
         )}
@@ -568,115 +597,36 @@ export default function TeacherPortal({ user, onLogout }) {
           <div className="teacher-alert teacher-alert-success">{message}</div>
         )}
 
+        {view === "overview" && (
+          <TeacherDashboard
+            profile={profile}
+            dash={teacherDashboard}
+            timetable={timetable}
+            students={students}
+            loading={loading}
+            go={setView}
+            onRefresh={loadDashboard}
+          />
+        )}
+        {view === "courses" && <TeacherCoursesPage go={setView} />}
+        {view === "assignments" && <TeacherAssignmentsPage />}
+        {view === "materials" && <TeacherMaterialsPage />}
+        {view === "announcements" && <TeacherAnnouncementsPage />}
+        {view === "performance" && <TeacherPerformancePage />}
+        {view === "password" && <PasswordPage />}
+
         {loading ? (
-          <div className="teacher-panel teacher-loading">
-            Loading your dashboard…
-          </div>
+          ["timetable", "attendance", "students"].includes(view) && (
+            <div className="teacher-panel teacher-loading">
+              Loading your workspace…
+            </div>
+          )
         ) : (
           <>
-            {teacherDashboard && (
-              <>
-                <section className="teacher-stat-grid">
-                  <article><span>Assigned courses</span><strong>{teacherDashboard.summary.assignedCourses}</strong></article>
-                  <article><span>Assigned sections</span><strong>{teacherDashboard.summary.assignedSections}</strong></article>
-                  <article><span>Today's classes</span><strong>{teacherDashboard.summary.todayClasses}</strong></article>
-                  <article><span>Attendance tasks</span><strong>{teacherDashboard.summary.attendanceTasks}</strong></article>
-                  <article><span>Examination tasks</span><strong>{teacherDashboard.summary.examinationTasks}</strong></article>
-                  <article><span>Unread notifications</span><strong>{teacherDashboard.summary.unreadNotifications}</strong></article>
-                </section>
-
-                <div className="teacher-dashboard-focus-grid">
-                  <section className="teacher-panel">
-                    <div className="teacher-panel-heading"><div><h2>Today's classes</h2><p>Published timetable sessions scheduled for today</p></div></div>
-                    {teacherDashboard.holidayToday ? (
-                      <p className="teacher-holiday-note">
-                        <strong>Today is a holiday: {teacherDashboard.holidayToday.title}.</strong>
-                        <span>No classes are held and no attendance is taken today.</span>
-                      </p>
-                    ) : teacherDashboard.todayClasses.length ? (
-                      <div className="teacher-dashboard-items">
-                        {teacherDashboard.todayClasses.map((item) => (
-                          <article className="teacher-dashboard-item" key={item.id}>
-                            <span className="teacher-dashboard-time">{item.startTime}–{item.endTime}</span>
-                            <div><strong>{item.courseCode} · {item.courseName}</strong><span>{item.sectionCode || "Section not set"} · {item.room || "Room not set"}</span></div>
-                            <span className={item.attendancePending ? "teacher-task-status is-pending" : "teacher-task-status is-complete"}>{item.attendancePending ? "Attendance pending" : "Marked"}</span>
-                          </article>
-                        ))}
-                      </div>
-                    ) : <p className="teacher-empty">No classes are scheduled for today.</p>}
-                    {teacherDashboard.attendanceTasks.length > 0 && <a className="teacher-dashboard-link" href="#teacher-attendance">Open attendance tasks</a>}
-                  </section>
-
-                  <section className="teacher-panel">
-                    <div className="teacher-panel-heading"><div><h2>Examination tasks</h2><p>Results to complete, revise or submit for approval</p></div></div>
-                    {teacherDashboard.examinationTasks.length ? (
-                      <div className="teacher-dashboard-items">
-                        {teacherDashboard.examinationTasks.slice(0, 6).map((item) => (
-                          <article className="teacher-dashboard-item" key={item.examCourseId}>
-                            <div><strong>{item.examName} · {item.courseCode}</strong><span>{item.courseName} · {item.startDate || "Date not set"}</span></div>
-                            <span className="teacher-task-status is-pending">{item.resultStatus === "Submitted" ? "Awaiting approval" : item.resultStatus === "Returned" ? "Returned" : "Not submitted"}</span>
-                          </article>
-                        ))}
-                      </div>
-                    ) : <p className="teacher-empty">There are no outstanding examination tasks.</p>}
-                    <a className="teacher-dashboard-link" href="#teacher-marks">Open examination marks</a>
-
-                    <div className="teacher-dashboard-notifications">
-                      <div className="teacher-panel-heading"><div><h2>Recent notifications</h2><p>Your latest account notifications</p></div><a href="#teacher-notices">View all</a></div>
-                      {teacherDashboard.notifications.length ? (
-                        <div className="teacher-dashboard-items">
-                          {teacherDashboard.notifications.slice(0, 3).map((item) => (
-                            <article className="teacher-dashboard-item" key={item.id}>
-                              <div><strong>{item.title}</strong><span>{item.message}</span></div>
-                              {!item.isRead && <span className="teacher-task-status is-pending">Unread</span>}
-                            </article>
-                          ))}
-                        </div>
-                      ) : <p className="teacher-empty">You have no notifications.</p>}
-                    </div>
-                  </section>
-                </div>
-              </>
-            )}
-
             <div className="teacher-dashboard-grid">
-              <section className="teacher-panel" id="teacher-courses">
-                <div className="teacher-panel-heading">
-                  <div>
-                    <h2>My courses</h2>
-                    <p>Courses assigned by the administration</p>
-                  </div>
-                </div>
-
-                {courses.length ? (
-                  <div className="teacher-course-list">
-                    {courses.map((course) => (
-                      <article
-                        className="teacher-course-item"
-                        key={course.assignmentId}
-                      >
-                        <div className="teacher-course-code">
-                          {course.course_code}
-                        </div>
-                        <div>
-                          <strong>{course.course_name}</strong>
-                          <span>
-                            {course.credits} credits
-                            {(course.sectionCode || course.section)
-                              ? ` · Section ${course.sectionCode || course.section}`
-                              : ""}
-                          </span>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="teacher-empty">
-                    No courses have been assigned to your account yet.
-                  </p>
-                )}
-              </section>
-
+              {view === "timetable" && (
+              <>
+              <PageHeader icon="calendar" title="My routine" subtitle="Your published weekly teaching timetable" />
               <section className="teacher-panel" id="teacher-timetable">
                 <div className="teacher-panel-heading">
                   <div>
@@ -810,8 +760,13 @@ export default function TeacherPortal({ user, onLogout }) {
                   </div>
                 )}
               </section>
+              </>
+              )}
             </div>
 
+            {view === "students" && (
+            <>
+            <PageHeader icon="users" title="My students" subtitle="Students enrolled in the courses you teach" />
             <section
               className="teacher-panel teacher-students-panel"
               id="teacher-students"
@@ -873,7 +828,12 @@ export default function TeacherPortal({ user, onLogout }) {
                 </p>
               )}
             </section>
+            </>
+            )}
 
+            {view === "attendance" && (
+            <>
+            <PageHeader icon="checkCircle" title="Attendance" subtitle="Mark present, absent or late for one class and date" />
             <section
               className="teacher-panel teacher-attendance-panel"
               id="teacher-attendance"
@@ -946,6 +906,15 @@ export default function TeacherPortal({ user, onLogout }) {
                 <span>
                   Not marked: <strong>{attendanceCounts.unmarked}</strong>
                 </span>
+                {attendance.length > 0 && (
+                  <button
+                    type="button"
+                    className="ps-btn is-soft is-sm tp-all-present"
+                    onClick={() => setAttendance((current) => current.map((row) => ({ ...row, attendanceStatus: row.attendanceStatus || "Present" })))}
+                  >
+                    Mark the rest present
+                  </button>
+                )}
               </div>
 
               {attendance.length ? (
@@ -970,20 +939,20 @@ export default function TeacherPortal({ user, onLogout }) {
                             <td>{student.studentId}</td>
                             <td>{student.course}</td>
                             <td>
-                              <select
-                                value={student.attendanceStatus || ""}
-                                onChange={(event) =>
-                                  changeAttendance(
-                                    student.studentId,
-                                    event.target.value
-                                  )
-                                }
-                              >
-                                <option value="">Select status</option>
-                                <option value="Present">Present</option>
-                                <option value="Absent">Absent</option>
-                                <option value="Late">Late</option>
-                              </select>
+                              <div className="tp-seg" role="radiogroup" aria-label={`Attendance for ${student.name}`}>
+                                {["Present", "Late", "Absent"].map((status) => (
+                                  <button
+                                    key={status}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={student.attendanceStatus === status}
+                                    className={`tp-seg-${status.toLowerCase()} ${student.attendanceStatus === status ? "is-on" : ""}`}
+                                    onClick={() => changeAttendance(student.studentId, status)}
+                                  >
+                                    {status}
+                                  </button>
+                                ))}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1012,9 +981,14 @@ export default function TeacherPortal({ user, onLogout }) {
                 </p>
               )}
             </section>
+            </>
+            )}
           </>
         )}
 
+        {view === "profile" && (
+        <>
+        <PageHeader icon="user" title="My profile" subtitle="Your personal and professional details" />
         <section
           className="teacher-panel teacher-profile-panel"
           id="teacher-profile"
@@ -1224,15 +1198,15 @@ export default function TeacherPortal({ user, onLogout }) {
             </div>
           </form>
         </section>
+        </>
+        )}
 
-        <footer className="teacher-portal-footer">
-          Greenfield University · Teacher Portal
-        </footer>
-        <TeacherMarksPanel />
-        <TeacherNoticesPanel />
-        <TeacherMessagesPanel />
-        <TeacherLeavePanel />
-      </main>
-    </div>
+        {view === "marks" && (<><PageHeader icon="exam" title="Exam marks" subtitle="Enter marks, record attendance at the paper and submit for approval" /><TeacherMarksPanel /></>)}
+        {view === "notices" && (<><PageHeader icon="bell" title="Notices" subtitle="Announcements from the administration and your notifications" /><TeacherNoticesPanel /></>)}
+        {view === "messages" && (<><PageHeader icon="mail" title="Messages" subtitle="Write to your students and read messages from the office" /><TeacherMessagesPanel /></>)}
+        {view === "leave" && (<><PageHeader icon="leave" title="Leave" subtitle="Request leave and follow its approval" /><TeacherLeavePanel /></>)}
+      </div>
+      </PortalShell>
+    </>
   );
 }

@@ -133,9 +133,9 @@ export default function TeacherMessagesPanel() {
         {!students.length && <small>No students are enrolled in your active classes yet.</small>}
       </form>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+      <div className="ps-tabs" role="tablist" aria-label="Messages" style={{ marginTop: 18 }}>
         {["Received", "Sent"].map((item) => (
-          <button key={item} type="button" onClick={() => setView(item)} style={{ fontWeight: view === item ? 700 : 400 }}>{item}</button>
+          <button key={item} type="button" role="tab" aria-selected={view === item} className={view === item ? "is-active" : ""} onClick={() => setView(item)}>{item}</button>
         ))}
       </div>
 

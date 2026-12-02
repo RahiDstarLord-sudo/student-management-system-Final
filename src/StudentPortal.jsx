@@ -4,7 +4,10 @@ import { API_ORIGIN } from "./services/apiConfig";
 import { printReceipt } from "./feeReceipt";
 import { printTimetable } from "./timetablePrint";
 import { downloadXlsx, timetableSheets } from "./xlsxExport";
-import { getAttendanceSummary, getCurrentSemester, getFeeSummary, getSelectedCourseIds, getUpcomingClasses, getUpcomingExams } from "./studentDashboardData.mjs";
+import { getFeeSummary } from "./studentDashboardData.mjs";
+import PortalShell, { useHashView } from "./portal/PortalShell";
+import { Alert, Badge, Card, EmptyState, ErrorNote, PageHeader, Progress, Skeleton, StatCard, apiCall, fetchObjectUrl } from "./portal/ui";
+import { AdmitCardPage, AssignmentsPage, EvaluationPage, IdCardPage, MaterialsPage, MyCoursesPage, ProfilePage, StudentDashboard, TranscriptPage } from "./student/StudentPages";
 import { AnnouncementList, NotificationList } from "./NotificationCenter";
 
 // Talks to the backend with the login token and returns the JSON answer
@@ -29,22 +32,7 @@ async function api(path, options = {}) {
   return data;
 }
 
-/* ---------- Static navigation and reference data ---------- */
-
-const TABS = [
-  { key: "Dashboard", icon: "▦" },
-  { key: "Course Selection", icon: "▤" },
-  { key: "Profile", icon: "♙" },
-  { key: "Attendance", icon: "◷" },
-  { key: "Results", icon: "▥" },
-  { key: "Timetable", icon: "▤" },
-  { key: "Exams", icon: "▣" },
-  { key: "Leave", icon: "✎" },
-  { key: "Library", icon: "❖" },
-  { key: "Fees", icon: "৳" },
-  { key: "Notices", label: "Messages & Notices", icon: "✉" },
-  { key: "Password", icon: "✱" },
-];
+/* ---------- Reference data ---------- */
 
 const PERIODS = ["09:00 - 10:00", "10:00 - 11:00", "11:15 - 12:15", "12:15 - 01:15"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
@@ -162,16 +150,89 @@ function buildCalendar() {
 
 /* ---------- Main component ---------- */
 
+const STUDENT_NAV = [
+  { label: "Overview", items: [{ key: "Dashboard", label: "Dashboard", icon: "dashboard" }] },
+  {
+    label: "Academics",
+    items: [
+      { key: "Courses", label: "My courses", icon: "courses" },
+      { key: "Course Selection", label: "Course registration", icon: "select" },
+      { key: "Timetable", label: "Class routine", icon: "calendar" },
+      { key: "Attendance", label: "Attendance", icon: "checkCircle" },
+      { key: "Assignments", label: "Assignments", icon: "assignment" },
+      { key: "Materials", label: "Course materials", icon: "folder" },
+    ],
+  },
+  {
+    label: "Exams & results",
+    items: [
+      { key: "Exams", label: "Examinations", icon: "exam" },
+      { key: "AdmitCard", label: "Admit card", icon: "ticket" },
+      { key: "Results", label: "Results", icon: "chart" },
+      { key: "Transcript", label: "Transcript", icon: "award" },
+    ],
+  },
+  {
+    label: "Services",
+    items: [
+      { key: "Fees", label: "Fees & payments", icon: "wallet" },
+      { key: "Leave", label: "Leave", icon: "leave" },
+      { key: "Evaluation", label: "Course evaluation", icon: "star" },
+      { key: "Library", label: "Library", icon: "library" },
+      { key: "Notices", label: "Messages & notices", icon: "bell", notifications: true },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { key: "IdCard", label: "Digital ID card", icon: "idcard" },
+      { key: "Profile", label: "My profile", icon: "user" },
+      { key: "Password", label: "Password", icon: "lock" },
+    ],
+  },
+];
+
+const STUDENT_KEYS = STUDENT_NAV.flatMap((group) => group.items.map((item) => item.key));
+
 function StudentPortal({ user, onLogout }) {
   const [courses, setCourses] = useState([]);
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("Dashboard");
+  const [tab, setTab] = useHashView("Dashboard", STUDENT_KEYS);
   const [timetable, setTimetable] = useState([]);
   const [timetableLoading, setTimetableLoading] = useState(true);
   const [timetableError, setTimetableError] = useState("");
   const [holidays, setHolidays] = useState([]);
+  const [photo, setPhoto] = useState(null);
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const [badges, setBadges] = useState({ assignments: 0, feesDue: 0, evaluations: 0 });
+
+  useEffect(() => {
+    let active = true;
+    let url = null;
+    fetchObjectUrl("/student/photo").then((value) => {
+      url = value;
+      if (active) setPhoto(value);
+    });
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [photoVersion]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([apiCall("/student/assignments"), apiCall("/my/fees"), apiCall("/student/evaluations")]).then(([a, f, e]) => {
+      if (!active) return;
+      setBadges({
+        assignments: a.status === "fulfilled" && Array.isArray(a.value) ? a.value.filter((x) => x.state === "Open" || x.state === "Overdue").length : 0,
+        feesDue: f.status === "fulfilled" ? getFeeSummary(Array.isArray(f.value) ? f.value : []).due : 0,
+        evaluations: e.status === "fulfilled" && e.value?.open ? (e.value.courses || []).filter((c) => !c.submitted).length : 0,
+      });
+    });
+    return () => { active = false; };
+  }, [tab]);
 
   useEffect(() => {
     let active = true;
@@ -257,12 +318,12 @@ function StudentPortal({ user, onLogout }) {
       active = false;
     };
   }, []);
+
   if (loading) {
     return (
-      <div className="login-page">
-        <div className="login-card">
-          <p>Loading your portal...</p>
-        </div>
+      <div className="ps-boot" role="status">
+        <span className="ps-boot-mark">G</span>
+        <p>Loading your portal…</p>
       </div>
     );
   }
@@ -280,46 +341,43 @@ function StudentPortal({ user, onLogout }) {
     );
   }
 
+  const nav = STUDENT_NAV.map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      if (item.key === "Assignments" && badges.assignments) return { ...item, badge: badges.assignments, badgeTone: "warn" };
+      if (item.key === "Fees" && badges.feesDue > 0) return { ...item, badge: "Due", badgeTone: "bad" };
+      if (item.key === "Evaluation" && badges.evaluations) return { ...item, badge: badges.evaluations };
+      return item;
+    }),
+  }));
+
+  const myCourses = courses.filter((course) => timetable.some((entry) => Number(entry.course_id) === Number(course.id)));
+
   return (
-    <div className="sp">
-      <header className="sp-header">
-        <div className="sp-brand">
-          <div className="brand-mark">G</div>
-          <div>
-            <strong>Greenfield University</strong>
-            <span>Student Portal</span>
-          </div>
-        </div>
-
-        <div className="sp-user">
-          <div className="sp-avatar">
-            {student.initials || student.name?.charAt(0)}
-          </div>
-          <div className="sp-user-text">
-            <strong>{student.name}</strong>
-            <span>{student.id}</span>
-          </div>
-          <button className="button button-outline" onClick={onLogout}>
-            Log out
-          </button>
-        </div>
-      </header>
-
-      <nav className="sp-tabs">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            className={`sp-tab ${tab === item.key ? "sp-tab-active" : ""}`}
-            onClick={() => setTab(item.key)}
-          >
-            <span>{item.icon}</span> {item.label || item.key}
-          </button>
-        ))}
-      </nav>
-
-      <main className="sp-content">
-        {tab === "Dashboard" && <DashboardTab student={student} goTo={setTab} courses={courses} timetable={timetable} timetableLoading={timetableLoading} timetableError={timetableError} holidays={holidays} />}
-        {tab === "Profile" && <ProfileTab student={student} courses={courses} />}
+    <PortalShell
+      portalLabel="Student Portal"
+      nav={nav}
+      active={tab}
+      onNavigate={setTab}
+      onLogout={onLogout}
+      notificationsKey={tab}
+      user={{ name: student.name, code: student.id, subtitle: `${student.id} · ${student.department || "Student"}`, photo }}
+      profileItems={[
+        { key: "Profile", label: "My profile", icon: "user" },
+        { key: "IdCard", label: "Digital ID card", icon: "idcard" },
+        { key: "Password", label: "Change password", icon: "lock" },
+      ]}
+    >
+      <div className="sp-content">
+        {tab === "Dashboard" && <StudentDashboard student={student} timetable={timetable} holidays={holidays} go={setTab} />}
+        {tab === "Courses" && <MyCoursesPage go={setTab} />}
+        {tab === "Assignments" && <AssignmentsPage />}
+        {tab === "Materials" && <MaterialsPage />}
+        {tab === "Evaluation" && <EvaluationPage />}
+        {tab === "AdmitCard" && <AdmitCardPage student={student} />}
+        {tab === "IdCard" && <IdCardPage photo={photo} />}
+        {tab === "Transcript" && <TranscriptPage student={student} />}
+        {tab === "Profile" && <ProfilePage student={student} photo={photo} onPhotoChange={() => setPhotoVersion((n) => n + 1)} courses={myCourses.length ? myCourses : courses.filter((c) => c.code)} />}
         {tab === "Course Selection" && <CourseSelectionTab />}
         {tab === "Attendance" && <AttendanceTab />}
         {tab === "Results" && <ResultsTab student={student} />}
@@ -330,8 +388,8 @@ function StudentPortal({ user, onLogout }) {
         {tab === "Fees" && <FeesTab student={student} />}
         {tab === "Notices" && <NoticesTab />}
         {tab === "Password" && <PasswordTab />}
-      </main>
-    </div>
+      </div>
+    </PortalShell>
   );
 }
 
@@ -353,6 +411,11 @@ function CourseSelectionTab() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [rules, setRules] = useState({ maxCredits: null, prerequisites: {}, passed: [] });
+
+  useEffect(() => {
+    apiCall("/student/registration-rules").then(setRules).catch(() => {});
+  }, []);
 
   useEffect(() => {
     api("/api/student/course-selection")
@@ -360,7 +423,10 @@ function CourseSelectionTab() {
         setData(result);
 
         if (result.semesters?.length) {
-          const first = result.semesters[0];
+          // Open the semester the student is registered in (or has a request for), else the first.
+          const first =
+            result.semesters.find((item) => (item.selectedCourseIds || []).length || item.requestStatus === "Pending") ||
+            result.semesters[0];
           setSemesterId(String(first.id));
           setSelectedIds(shownCourseIds(first));
         }
@@ -440,360 +506,147 @@ function CourseSelectionTab() {
     }
   }
 
-  if (loading) return <p>Loading course selection...</p>;
+  if (loading) return <><PageHeader icon="select" title="Course registration" /><Skeleton rows={5} height={28} /></>;
 
   if (error && !data) {
-    return <p style={{ color: "red" }}>{error}</p>;
+    return <><PageHeader icon="select" title="Course registration" /><ErrorNote>{error}</ErrorNote></>;
   }
 
   if (!data?.semesters?.length) {
-    return <p>No active semesters available. Contact administration.</p>;
+    return <><PageHeader icon="select" title="Course registration" /><Card><EmptyState icon="calendar" title="No active semester">Contact the administration.</EmptyState></Card></>;
   }
 
-  return (
-    <div>
-      <h2>Course Selection</h2>
-      <p>
-        Academic Year: {data.academicYear?.year_name}
-      </p>
+  const chosen = (semester?.courses || []).filter((course) => selectedIds.includes(Number(course.id)));
+  const chosenCredits = chosen.reduce((sum, course) => sum + Number(course.credits || 0), 0);
 
-      <div style={{ margin: "20px 0" }}>
-        <label><strong>Select Semester</strong></label>
-        <br />
-        <select
-          value={semesterId}
-          onChange={(e) => changeSemester(e.target.value)}
-          style={{ padding: "10px", marginTop: "8px", minWidth: "220px" }}
-        >
-          {data.semesters.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.semester_name || `Semester ${item.semester_number}`}
-            </option>
-          ))}
-        </select>
-      </div>
+  return (
+    <>
+      <PageHeader
+        icon="select"
+        title="Course registration"
+        subtitle={`Choose your courses for ${data.academicYear?.year_name || "this academic year"}; the administration approves each request`}
+        actions={
+          <select className="ps-select" aria-label="Semester" value={semesterId} onChange={(e) => changeSemester(e.target.value)}>
+            {data.semesters.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.semester_name || `Semester ${item.semester_number}`}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       {semester?.requestStatus === "Pending" && (
-        <div
-          style={{
-            padding: "12px 16px",
-            marginBottom: "16px",
-            border: "1px solid #d6a84b",
-            borderRadius: "8px",
-            background: "#fff8e8",
-            color: "#76520b",
-          }}
-        >
-          <strong>Request Pending</strong>
-          <p style={{ margin: "6px 0 0" }}>
-            Your course selection has been submitted and is waiting for admin approval.
-            You cannot change this selection while it is under review.
-          </p>
-          {semester.requestId && (
-            <small>Request ID: {semester.requestId}</small>
-          )}
-        </div>
+        <Alert tone="warn" icon="clock">
+          <strong>Request pending.</strong> Your course selection is waiting for approval and cannot change while it is under review.
+          {semester.requestId && <> Request #{semester.requestId}.</>}
+        </Alert>
       )}
-
       {semester?.requestStatus === "Approved" && (
-        <div
-          style={{
-            padding: "12px 16px",
-            marginBottom: "16px",
-            border: "1px solid #79b88b",
-            borderRadius: "8px",
-            background: "#edf8f0",
-            color: "#216438",
-          }}
-        >
-          <strong>Course Selection Approved</strong>
-          <p style={{ margin: "6px 0 0" }}>
-            Your course selection has been approved by administration.
-          </p>
-          {semester.requestId && (
-            <small>Request ID: {semester.requestId}</small>
-          )}
-        </div>
+        <Alert tone="success">
+          <strong>Course selection approved.</strong> Your courses are confirmed for this semester.
+          {semester.requestId && <> Request #{semester.requestId}.</>}
+        </Alert>
       )}
-
       {semester?.requestStatus === "Rejected" && (
-        <div
-          style={{
-            padding: "12px 16px",
-            marginBottom: "16px",
-            border: "1px solid #d99a9a",
-            borderRadius: "8px",
-            background: "#fff0f0",
-            color: "#8a2929",
-          }}
-        >
-          <strong>Course Selection Rejected</strong>
-          <p style={{ margin: "6px 0 0" }}>
-            Your previous request was rejected. You can review your courses and submit a new request.
-          </p>
-          {semester.requestRemarks && (
-            <p style={{ margin: "6px 0 0" }}>
-              <strong>Reason:</strong> {semester.requestRemarks}
-            </p>
-          )}
-          {semester.requestId && (
-            <small>Previous Request ID: {semester.requestId}</small>
-          )}
-        </div>
+        <Alert tone="warn" icon="alert">
+          <strong>Your previous request was rejected.</strong> Review your courses and submit a new request.
+          {semester.requestRemarks && <> Reason: {semester.requestRemarks}.</>}
+        </Alert>
       )}
+      {message && <Alert tone="success">{message}</Alert>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
       {semester?.courses?.length ? (
-        <>
-          <h3>Available Subjects</h3>
-
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  <th style={{ padding: "12px", textAlign: "left" }}>Select</th>
-                  <th style={{ padding: "12px", textAlign: "left" }}>Code</th>
-                  <th style={{ padding: "12px", textAlign: "left" }}>Subject</th>
-                  <th style={{ padding: "12px", textAlign: "left" }}>Credits</th>
-                  <th style={{ padding: "12px", textAlign: "left" }}>Teacher</th>
-                </tr>
-              </thead>
-              <tbody>
-                {semester.courses.map((course) => (
-                  <tr key={course.id}>
-                    <td style={{ padding: "12px" }}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${course.course_code} ${course.course_name}`}
-                        checked={selectedIds.includes(Number(course.id))}
-                        onChange={() => toggleCourse(course.id)}
-                        disabled={isPending || saving}
-                      />
-                    </td>
-                    <td style={{ padding: "12px" }}>{course.course_code}</td>
-                    <td style={{ padding: "12px" }}>{course.course_name}</td>
-                    <td style={{ padding: "12px" }}>{course.credits}</td>
-                    <td style={{ padding: "12px" }}>{course.teacher || "Not assigned"}</td>
+        <div className="ps-grid-main">
+          <Card title="Available courses" icon="courses" subtitle={`${semester.courses.length} offered this semester`} pad={false}>
+            <div className="ps-table-wrap">
+              <table className="ps-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 54 }}>Select</th>
+                    <th>Course</th>
+                    <th className="is-num">Credits</th>
+                    <th>Teacher</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {semester.courses.map((course) => {
+                    const on = selectedIds.includes(Number(course.id));
+                    return (
+                      <tr key={course.id} onClick={() => toggleCourse(course.id)} style={{ cursor: isPending ? "default" : "pointer" }}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            className="ps-checkbox"
+                            aria-label={`Select ${course.course_code} ${course.course_name}`}
+                            checked={on}
+                            onChange={() => toggleCourse(course.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            disabled={isPending || saving}
+                          />
+                        </td>
+                        <td>
+                          <strong>{course.course_code}</strong> · {course.course_name}
+                          {(rules.prerequisites[course.id] || []).map((code) => (
+                            <span key={code} style={{ marginLeft: 6 }}>
+                              <Badge tone={rules.passed.includes(String(code).toUpperCase()) ? "good" : "bad"}>
+                                {rules.passed.includes(String(code).toUpperCase()) ? `${code} passed` : `Needs ${code}`}
+                              </Badge>
+                            </span>
+                          ))}
+                        </td>
+                        <td className="is-num">{course.credits}</td>
+                        <td>{course.teacher || "Not assigned"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <Card title="Your selection" icon="checkCircle">
+            <div className="ps-stats" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 12 }}>
+              <StatCard icon="courses" tone="leaf" label="Courses" value={selectedIds.length} />
+              <StatCard icon="award" tone={rules.maxCredits && chosenCredits > rules.maxCredits ? "red" : "blue"} label="Credits" value={chosenCredits} hint={rules.maxCredits ? `Limit ${rules.maxCredits}` : undefined} />
+            </div>
+            {rules.maxCredits && (
+              <div style={{ marginBottom: 12 }}>
+                <Progress value={chosenCredits} max={rules.maxCredits} tone={chosenCredits > rules.maxCredits ? "bad" : chosenCredits > rules.maxCredits * 0.85 ? "warn" : undefined} />
+                {chosenCredits > rules.maxCredits && <p className="ps-meta" style={{ color: "var(--ps-bad)", marginTop: 6 }}>Above the limit of {rules.maxCredits} credits; remove a course.</p>}
+              </div>
+            )}
+            {chosen.length ? (
+              <ul className="ps-list">
+                {chosen.map((course) => (
+                  <li key={course.id}>
+                    <div className="ps-list-main"><strong>{course.course_code}</strong><span>{course.course_name}</span></div>
+                    <Badge>{course.credits} cr</Badge>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-
-          <p>Selected subjects: {selectedIds.length}</p>
-
-          {!isPending && (
-            <button
-              className="button"
-              onClick={saveSelection}
-              disabled={saving || selectedIds.length === 0}
-            >
-              {saving ? "Submitting..." : "Submit Course Selection"}
-            </button>
-          )}
-        </>
+              </ul>
+            ) : <EmptyState icon="select" title="Nothing selected">Tick the courses you want to take.</EmptyState>}
+            {!isPending && (
+              <button
+                type="button"
+                className="ps-btn"
+                style={{ width: "100%", marginTop: 14 }}
+                onClick={saveSelection}
+                disabled={saving || selectedIds.length === 0 || Boolean(rules.maxCredits && chosenCredits > rules.maxCredits)}
+              >
+                {saving ? "Submitting…" : "Submit for approval"}
+              </button>
+            )}
+          </Card>
+        </div>
       ) : (
-        <p>No courses available for this semester yet.</p>
+        <Card><EmptyState icon="courses" title="No courses offered yet">No courses are available for this semester yet.</EmptyState></Card>
       )}
-
-      {message && <p style={{ color: "green" }}>{message}</p>}
-      {error && <p style={{ color: "red" }}>{error}</p>}
-    </div>
+    </>
   );
 }
 
 /* ---------- Tabs ---------- */
-
-/* BLOCK-AK-STUDENT-DASHBOARD */
-function DashboardTab({ student, goTo, courses, timetable, timetableLoading, timetableError, holidays = [] }) {
-  const dashboardTimetable = Array.isArray(timetable) ? timetable : [];
-  const [dashboard, setDashboard] = useState({ selection: null, exams: [], fees: [], notifications: null, attendance: [], results: [] });
-  const [dashboardErrors, setDashboardErrors] = useState({});
-  const [dashboardLoading, setDashboardLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    const now = new Date();
-    const month = String(now.getFullYear()) + "-" + String(now.getMonth() + 1).padStart(2, "0");
-    Promise.allSettled([
-      api("/api/student/course-selection"),
-      api("/api/student/examinations"),
-      api("/api/my/fees"),
-      api("/api/my/notifications"),
-      api("/api/my/attendance?month=" + month),
-      api("/api/my/results"),
-    ]).then((results) => {
-      if (!active) return;
-      const [selection, exams, fees, notifications, attendance, resultRows] = results;
-      setDashboard({
-        selection: selection.status === "fulfilled" ? selection.value : null,
-        exams: exams.status === "fulfilled" && Array.isArray(exams.value) ? exams.value : [],
-        fees: fees.status === "fulfilled" && Array.isArray(fees.value) ? fees.value : [],
-        notifications: notifications.status === "fulfilled" ? notifications.value : null,
-        attendance: attendance.status === "fulfilled" && Array.isArray(attendance.value) ? attendance.value : [],
-        results: resultRows.status === "fulfilled" && Array.isArray(resultRows.value) ? resultRows.value : [],
-      });
-      setDashboardErrors({
-        selection: selection.status === "rejected",
-        exams: exams.status === "rejected",
-        fees: fees.status === "rejected",
-        notifications: notifications.status === "rejected",
-        attendance: attendance.status === "rejected",
-        results: resultRows.status === "rejected",
-      });
-    }).finally(() => {
-      if (active) setDashboardLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
-  const semesters = dashboard.selection?.semesters || [];
-  const selectedCourseIds = getSelectedCourseIds(semesters);
-  const selectedCourseIdSet = new Set(selectedCourseIds);
-  const enrolledCourses = courses.filter((course) => selectedCourseIdSet.has(Number(course.id)));
-  const currentSemester = getCurrentSemester(semesters, dashboardTimetable);
-  const sectionNames = [...new Set(dashboardTimetable.map((entry) => entry.section_code || entry.section_name).filter(Boolean))];
-  const currentSection = sectionNames.length === 1 ? sectionNames[0] : sectionNames.length > 1 ? "Multiple sections" : "Not available";
-  const upcomingClasses = getUpcomingClasses(dashboardTimetable, new Date(), 5, holidays);
-  const attendance = getAttendanceSummary(dashboard.attendance);
-  const upcomingExams = getUpcomingExams(dashboard.exams, new Date(), 5);
-  const allUpcomingExams = getUpcomingExams(dashboard.exams, new Date(), Number.MAX_SAFE_INTEGER);
-  const feeSummary = getFeeSummary(dashboard.fees);
-  const notifications = dashboard.notifications;
-  const resultRows = dashboard.results;
-  const cgpa = gpaText(calcGpa(resultRows));
-  const latestSemester = [...new Set(resultRows.map((row) => row.semester))]
-    .sort((a, b) => Number(String(b).match(/\d+/)?.[0] || 0) - Number(String(a).match(/\d+/)?.[0] || 0))[0];
-  const latestRows = resultRows.filter((row) => row.semester === latestSemester).slice(0, 4);
-  const semesterLabel = currentSemester
-    ? currentSemester.semester_name || (currentSemester.semester_number ? "Semester " + currentSemester.semester_number : "Current semester")
-    : "Not available";
-  const yearLabel = dashboard.selection?.academicYear?.year_name || "";
-
-  return (
-    <>
-      <h2 className="sp-title">Welcome back, {student.name?.split(" ")[0]}</h2>
-      <p className="sp-sub">Your current academic activity, upcoming classes and account summary.</p>
-
-      <div className="sp-stats">
-        <div className="sp-stat"><span>Current semester</span><strong>{dashboardLoading ? "..." : semesterLabel}</strong><small>{yearLabel}</small></div>
-        <div className="sp-stat"><span>Enrolled courses</span><strong>{dashboardLoading ? "..." : dashboardErrors.selection ? "--" : selectedCourseIds.length}</strong></div>
-        <div className="sp-stat"><span>Attendance this month</span><strong>{dashboardLoading ? "..." : dashboardErrors.attendance || attendance.percent === null ? "--" : attendance.percent + "%"}</strong><small>{attendance.recorded ? attendance.attended + " of " + attendance.recorded + " classes attended" : "No attendance recorded"}</small></div>
-        <div className="sp-stat"><span>CGPA</span><strong>{dashboardLoading ? "..." : dashboardErrors.results ? "--" : cgpa}</strong></div>
-        <div className="sp-stat"><span>Outstanding fees</span><strong>{dashboardLoading ? "..." : dashboardErrors.fees ? "--" : taka(feeSummary.due)}</strong></div>
-        <div className="sp-stat"><span>Upcoming exams</span><strong>{dashboardLoading ? "..." : dashboardErrors.exams ? "--" : allUpcomingExams.length}</strong></div>
-        <div className="sp-stat"><span>Unread notifications</span><strong>{dashboardLoading ? "..." : notifications ? Number(notifications.unread || 0) : "--"}</strong></div>
-      </div>
-
-      <div className="sp-grid-2">
-        <section className="sp-card">
-          <div className="sp-card-head"><h3>Academic overview</h3><button className="sp-link" onClick={() => goTo("Profile")}>View profile</button></div>
-          <ul className="sp-list">
-            <li><div><strong>Academic year</strong><span>{yearLabel || "Not available"}</span></div></li>
-            <li><div><strong>Current semester</strong><span>{semesterLabel}</span></div></li>
-            <li><div><strong>Allocated section</strong><span>{currentSection}</span></div></li>
-            <li><div><strong>Student status</strong><span>{student.status || "Not available"}</span></div></li>
-          </ul>
-          <div className="sp-card-head"><h3>Enrolled courses</h3><button className="sp-link" onClick={() => goTo("Course Selection")}>Course details</button></div>
-          {dashboardErrors.selection ? <p className="sp-muted">Could not load your approved course selections.</p> : enrolledCourses.length ? (
-            <ul className="sp-list">{enrolledCourses.slice(0, 5).map((course) => <li key={course.id}><div><strong>{course.code}</strong><span>{course.name}</span></div><small>{course.credit ? course.credit + " credits" : ""}</small></li>)}</ul>
-          ) : <p className="sp-muted">{dashboardLoading ? "Loading enrolled courses..." : selectedCourseIds.length ? "Selected course details are currently unavailable." : "No approved course selections were found for the active academic year."}</p>}
-        </section>
-
-        <section className="sp-card">
-          <div className="sp-card-head"><h3>Upcoming classes</h3><button className="sp-link" onClick={() => goTo("Timetable")}>Full routine</button></div>
-          {upcomingClasses.length ? <ul className="sp-list">{upcomingClasses.map((entry) => <li key={entry.id}><div><strong>{entry.course_code || "Course"} - {entry.course_name || "Course name unavailable"}</strong><span>{entry.upcomingAt.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" })} at {entry.start_time}{entry.end_time ? " - " + entry.end_time : ""}</span></div><small>{entry.room || "Room not assigned"}</small></li>)}</ul> : <p className="sp-muted">{timetableError ? "Could not load your timetable." : timetableLoading ? "Loading your published timetable..." : timetable.length === 0 ? "No published timetable classes are available." : "No upcoming classes were found."}</p>}
-        </section>
-
-        <section className="sp-card">
-          <div className="sp-card-head"><h3>Upcoming examinations</h3><button className="sp-link" onClick={() => goTo("Exams")}>View all</button></div>
-          {dashboardErrors.exams ? <p className="sp-muted">Could not load your examination schedule.</p> : upcomingExams.length ? <ul className="sp-list">{upcomingExams.map((exam) => <li key={String(exam.examId) + "-" + exam.code + "-" + exam.date}><div><strong>{exam.examName} - {exam.code}</strong><span>{exam.courseName || courseName(exam.code, courses)}</span></div><small>{fmtDate(exam.date)}{exam.time ? " - " + exam.time : ""}</small></li>)}</ul> : <p className="sp-muted">{dashboardLoading ? "Loading examination schedule..." : "No upcoming examinations have been scheduled for your enrolled courses."}</p>}
-        </section>
-
-        <section className="sp-card">
-          <div className="sp-card-head"><h3>Latest results</h3><button className="sp-link" onClick={() => goTo("Results")}>View results</button></div>
-          {dashboardErrors.results ? <p className="sp-muted">Could not load your published results.</p> : latestRows.length ? <ul className="sp-list">{latestRows.map((row) => <li key={row.course_code + "-" + row.semester}><div><strong>{row.course_name}</strong><span>{row.course_code} - {row.semester}</span></div><small>{row.marks}{row.max_marks ? " / " + row.max_marks : ""} - {row.grade}</small></li>)}</ul> : <p className="sp-muted">{dashboardLoading ? "Loading results..." : "No results are available yet."}</p>}
-        </section>
-
-        <section className="sp-card">
-          <div className="sp-card-head"><h3>Fee status</h3><button className="sp-link" onClick={() => goTo("Fees")}>Fee statement</button></div>
-          {dashboardErrors.fees ? <p className="sp-muted">Could not load your fee balance.</p> : <ul className="sp-list"><li><div><strong>Total invoiced</strong></div><small>{taka(feeSummary.amount)}</small></li><li><div><strong>Paid</strong></div><small>{taka(feeSummary.paid)}</small></li><li><div><strong>Outstanding</strong></div><small>{taka(feeSummary.due)}</small></li></ul>}
-        </section>
-
-        <section className="sp-card">
-          <div className="sp-card-head"><h3>Recent notifications</h3><button className="sp-link" onClick={() => goTo("Notices")}>View all</button></div>
-          {dashboardErrors.notifications ? <p className="sp-muted">Could not load your notifications.</p> : notifications?.items?.length ? <ul className="sp-list">{notifications.items.slice(0, 4).map((item) => <li key={item.id}><div><strong>{item.title}</strong><span>{item.message}</span></div><small>{item.isRead ? "Read" : "Unread"}</small></li>)}</ul> : <p className="sp-muted">{dashboardLoading ? "Loading notifications..." : "You have no notifications."}</p>}
-        </section>
-      </div>
-    </>
-  );
-}
-
-function ProfileTab({ student, courses }) {
-  const fields = [
-    ["Full name", student.name],
-    ["Student ID", student.id],
-    ["Email", student.email],
-    ["Course", student.course],
-    ["Year", student.year],
-    ["Status", student.status],
-  ];
-
-  return (
-    <>
-      <h2 className="sp-title">My profile</h2>
-      <p className="sp-sub">Your personal and academic information.</p>
-
-      <section className="sp-card">
-        <div className="sp-profile-top">
-          <div className="sp-avatar sp-avatar-big">
-            {student.initials || student.name?.charAt(0)}
-          </div>
-          <div>
-            <h3 style={{ margin: 0 }}>{student.name}</h3>
-            <span className="sp-muted">{student.id}</span>
-          </div>
-        </div>
-
-        <div className="sp-fields">
-          {fields.map(([label, value]) => (
-            <div key={label}>
-              <small>{label}</small>
-              <p>{value}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="sp-card" style={{ marginTop: 16 }}>
-        <div className="sp-card-head">
-          <h3>My courses</h3>
-        </div>
-        <div className="table-scroll">
-          <table className="sp-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Course</th>
-                <th>Teacher</th>
-                <th>Credit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {courses.map((c) => (
-                <tr key={c.code}>
-                  <td>{c.code}</td>
-                  <td>{c.name}</td>
-                  <td>{c.teacher}</td>
-                  <td>{c.credit}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </>
-  );
-}
 
 function AttendanceTab() {
   const [month, setMonth] = useState(() => {

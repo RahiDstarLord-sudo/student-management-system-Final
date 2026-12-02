@@ -1,0 +1,232 @@
+// Administrator: academic rules (attendance minimum, credit limit, course evaluation window),
+// course prerequisites and a university-wide overview of the learning modules.
+// Student: the registration rules that apply to them (credit limit, prerequisites, passed courses).
+const db = require("../config/db");
+const { writeAuditLog } = require("../utils/auditLogger");
+const { evaluationSummary } = require("../utils/learningRules");
+const { DEFAULT_MAX_CREDITS, passedCourseCodes } = require("../utils/registrationRules");
+
+const pool = () => db.promise();
+
+const SETTINGS = {
+  attendanceMinimum: { key: "attendance.minimum_percentage", type: "number", group: "attendance", description: "Minimum attendance (percent) for an examination admit card and the low-attendance warning", fallback: "75" },
+  maxCredits: { key: "registration.max_credits", type: "number", group: "registration", description: "Most credits a student may register for in one semester", fallback: String(DEFAULT_MAX_CREDITS) },
+  evaluationOpen: { key: "evaluation.open", type: "boolean", group: "evaluation", description: "Students may submit the anonymous course evaluation", fallback: "1" },
+};
+
+function fail(res, err, message) {
+  console.error(message, err);
+  return res.status(500).json({ error: message });
+}
+
+async function readSettings() {
+  const keys = Object.values(SETTINGS).map((s) => s.key);
+  const [rows] = await pool().query(`SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN (${keys.map(() => "?").join(",")})`, keys);
+  const byKey = new Map(rows.map((row) => [row.setting_key, row.setting_value]));
+  const value = (name) => (byKey.has(SETTINGS[name].key) ? byKey.get(SETTINGS[name].key) : SETTINGS[name].fallback);
+  return {
+    attendanceMinimum: Number(value("attendanceMinimum")),
+    maxCredits: Number(value("maxCredits")),
+    evaluationOpen: ["1", "true", "yes"].includes(String(value("evaluationOpen")).toLowerCase()),
+  };
+}
+
+async function getAcademicSettings(req, res) {
+  try {
+    return res.json(await readSettings());
+  } catch (err) {
+    return fail(res, err, "Could not load the academic settings");
+  }
+}
+
+async function updateAcademicSettings(req, res) {
+  const body = req.body || {};
+  const attendance = Number(body.attendanceMinimum);
+  const credits = Number(body.maxCredits);
+  if (!Number.isFinite(attendance) || attendance < 0 || attendance > 100) return res.status(400).json({ error: "Minimum attendance must be between 0 and 100" });
+  if (!Number.isFinite(credits) || credits < 1 || credits > 60 || Math.round(credits * 2) !== credits * 2) return res.status(400).json({ error: "The credit limit must be between 1 and 60 (half credits allowed)" });
+  if (typeof body.evaluationOpen !== "boolean") return res.status(400).json({ error: "Say whether course evaluation is open" });
+  try {
+    const before = await readSettings();
+    const values = { attendanceMinimum: String(attendance), maxCredits: String(credits), evaluationOpen: body.evaluationOpen ? "1" : "0" };
+    for (const [name, value] of Object.entries(values)) {
+      const s = SETTINGS[name];
+      await pool().query(
+        `INSERT INTO system_settings (setting_key, setting_value, setting_type, setting_group, description, is_public, updated_by)
+         VALUES (?, ?, ?, ?, ?, 1, ?)
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)`,
+        [s.key, value, s.type, s.group, s.description, req.user.id]
+      );
+    }
+    const after = await readSettings();
+    writeAuditLog(req, { action: "ACADEMIC_SETTINGS_UPDATED", entityType: "system_settings", entityId: "academic", oldValues: before, newValues: after });
+    return res.json({ message: "Academic settings saved", settings: after });
+  } catch (err) {
+    return fail(res, err, "Could not save the academic settings");
+  }
+}
+
+/* ---------- Prerequisites ---------- */
+
+async function listPrerequisites(req, res) {
+  try {
+    const [rows] = await pool().query(
+      `SELECT p.id, p.course_id AS courseId, c.course_code AS courseCode, c.course_name AS courseName,
+              p.prerequisite_course_id AS prerequisiteId, pc.course_code AS prerequisiteCode, pc.course_name AS prerequisiteName,
+              d.department_code AS departmentCode
+       FROM course_prerequisites p
+       INNER JOIN courses c ON c.id = p.course_id
+       INNER JOIN courses pc ON pc.id = p.prerequisite_course_id
+       LEFT JOIN departments d ON d.id = c.department_id
+       ORDER BY c.course_code, pc.course_code`
+    );
+    return res.json(rows);
+  } catch (err) {
+    return fail(res, err, "Could not load prerequisites");
+  }
+}
+
+// Would adding required -> course create a loop (course already needed, directly or not, by required)?
+async function createsCycle(courseId, requiredId) {
+  const seen = new Set();
+  let frontier = [requiredId];
+  while (frontier.length) {
+    if (frontier.includes(courseId)) return true;
+    frontier.forEach((id) => seen.add(id));
+    const [rows] = await pool().query(
+      `SELECT prerequisite_course_id AS id FROM course_prerequisites WHERE course_id IN (${frontier.map(() => "?").join(",")})`,
+      frontier
+    );
+    frontier = rows.map((row) => Number(row.id)).filter((id) => !seen.has(id));
+  }
+  return false;
+}
+
+async function addPrerequisite(req, res) {
+  const courseId = Number((req.body || {}).courseId);
+  const requiredId = Number((req.body || {}).prerequisiteId);
+  if (!Number.isInteger(courseId) || !Number.isInteger(requiredId) || courseId < 1 || requiredId < 1) return res.status(400).json({ error: "Choose a course and its prerequisite" });
+  if (courseId === requiredId) return res.status(400).json({ error: "A course cannot be its own prerequisite" });
+  try {
+    const [found] = await pool().query("SELECT id, course_code FROM courses WHERE id IN (?, ?)", [courseId, requiredId]);
+    if (found.length !== 2) return res.status(404).json({ error: "Course not found" });
+    if (await createsCycle(courseId, requiredId)) return res.status(409).json({ error: "This would create a loop: the prerequisite already depends on the course" });
+    const [result] = await pool().query(
+      "INSERT INTO course_prerequisites (course_id, prerequisite_course_id, created_by) VALUES (?, ?, ?)",
+      [courseId, requiredId, req.user.id]
+    );
+    writeAuditLog(req, { action: "COURSE_PREREQUISITE_ADDED", entityType: "course_prerequisite", entityId: result.insertId, newValues: { courseId, prerequisiteId: requiredId } });
+    return res.status(201).json({ id: result.insertId, message: "Prerequisite added" });
+  } catch (err) {
+    if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "This prerequisite is already set" });
+    return fail(res, err, "Could not add the prerequisite");
+  }
+}
+
+async function removePrerequisite(req, res) {
+  const id = Number(req.params.id);
+  try {
+    const [[row]] = Number.isInteger(id) ? await pool().query("SELECT * FROM course_prerequisites WHERE id = ?", [id]) : [[]];
+    if (!row) return res.status(404).json({ error: "Prerequisite not found" });
+    await pool().query("DELETE FROM course_prerequisites WHERE id = ?", [id]);
+    writeAuditLog(req, { action: "COURSE_PREREQUISITE_REMOVED", entityType: "course_prerequisite", entityId: id, oldValues: { courseId: row.course_id, prerequisiteId: row.prerequisite_course_id } });
+    return res.json({ message: "Prerequisite removed" });
+  } catch (err) {
+    return fail(res, err, "Could not remove the prerequisite");
+  }
+}
+
+/* ---------- Learning overview ---------- */
+
+async function learningOverview(req, res) {
+  try {
+    const [rows] = await pool().query(
+      `SELECT tc.id, c.course_code AS courseCode, c.course_name AS courseName, sec.section_code AS sectionCode,
+              t.name AS teacherName, d.department_code AS departmentCode,
+              (SELECT COUNT(*) FROM course_assignments a WHERE a.teacher_course_id = tc.id AND a.deleted_at IS NULL) AS assignments,
+              (SELECT COUNT(*) FROM assignment_submissions s INNER JOIN course_assignments a ON a.id = s.assignment_id
+                 WHERE a.teacher_course_id = tc.id AND a.deleted_at IS NULL) AS submissions,
+              (SELECT COUNT(*) FROM assignment_submissions s INNER JOIN course_assignments a ON a.id = s.assignment_id
+                 WHERE a.teacher_course_id = tc.id AND a.deleted_at IS NULL AND s.marks IS NULL) AS ungraded,
+              (SELECT COUNT(*) FROM course_materials m WHERE m.teacher_course_id = tc.id AND m.deleted_at IS NULL) AS materials,
+              (SELECT COUNT(*) FROM course_announcements n WHERE n.teacher_course_id = tc.id AND n.deleted_at IS NULL) AS announcements,
+              (SELECT COUNT(*) FROM course_evaluation_receipts r WHERE r.teacher_course_id = tc.id) AS evaluations
+       FROM teacher_courses tc
+       INNER JOIN courses c ON c.id = tc.course_id
+       INNER JOIN teachers t ON t.id = tc.teacher_id
+       LEFT JOIN sections sec ON sec.id = tc.section_id
+       LEFT JOIN departments d ON d.id = c.department_id
+       WHERE tc.status = 'Active'
+       ORDER BY d.department_code, c.course_code, sec.section_code`
+    );
+    const [answers] = await pool().query(
+      "SELECT teacher_course_id, rating_clarity, rating_preparation, rating_engagement, rating_fairness, rating_overall, comments FROM course_evaluations"
+    );
+    const byOffering = new Map();
+    for (const row of answers) {
+      if (!byOffering.has(row.teacher_course_id)) byOffering.set(row.teacher_course_id, []);
+      byOffering.get(row.teacher_course_id).push(row);
+    }
+    const offerings = rows.map((row) => {
+      const summary = evaluationSummary(byOffering.get(row.id) || []);
+      return {
+        ...row,
+        assignments: Number(row.assignments),
+        submissions: Number(row.submissions),
+        ungraded: Number(row.ungraded),
+        materials: Number(row.materials),
+        announcements: Number(row.announcements),
+        evaluations: Number(row.evaluations),
+        evaluation: summary.hidden ? null : { overall: summary.averages.overall, averages: summary.averages },
+      };
+    });
+    const sum = (key) => offerings.reduce((total, row) => total + row[key], 0);
+    return res.json({
+      totals: {
+        offerings: offerings.length,
+        assignments: sum("assignments"),
+        submissions: sum("submissions"),
+        ungraded: sum("ungraded"),
+        materials: sum("materials"),
+        announcements: sum("announcements"),
+        evaluations: sum("evaluations"),
+        noMaterials: offerings.filter((row) => row.materials === 0).length,
+      },
+      offerings,
+    });
+  } catch (err) {
+    return fail(res, err, "Could not load the learning overview");
+  }
+}
+
+/* ---------- Student: rules for registration ---------- */
+
+async function myRegistrationRules(req, res) {
+  try {
+    const settings = await readSettings();
+    const [rows] = await pool().query(
+      `SELECT p.course_id AS courseId, pc.course_code AS code
+       FROM course_prerequisites p
+       INNER JOIN courses pc ON pc.id = p.prerequisite_course_id
+       INNER JOIN courses c ON c.id = p.course_id
+       INNER JOIN students s ON s.department_id = c.department_id AND s.student_id = ?`,
+      [req.user.studentId]
+    );
+    const passed = rows.length ? [...(await passedCourseCodes(pool(), req.user.studentId))] : [];
+    const prerequisites = {};
+    rows.forEach((row) => { (prerequisites[row.courseId] = prerequisites[row.courseId] || []).push(row.code); });
+    return res.json({ maxCredits: settings.maxCredits, prerequisites, passed });
+  } catch (err) {
+    return fail(res, err, "Could not load the registration rules");
+  }
+}
+
+module.exports = {
+  getAcademicSettings,
+  updateAcademicSettings,
+  listPrerequisites,
+  addPrerequisite,
+  removePrerequisite,
+  learningOverview,
+  myRegistrationRules,
+};

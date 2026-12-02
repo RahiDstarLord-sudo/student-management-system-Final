@@ -1,5 +1,6 @@
 ﻿
 const db = require("../config/db");
+const { checkRegistration } = require("../utils/registrationRules");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 function studentOnly(req, res) {
@@ -323,6 +324,18 @@ async function saveCourseSelection(req, res) {
       });
     }
 
+    const ruleError = await checkRegistration(conn, {
+      studentId: req.user.studentId,
+      academicYearId: yearId,
+      semesterId,
+      courseIds: newCourseIds,
+    });
+
+    if (ruleError) {
+      await conn.rollback();
+      return res.status(ruleError.status).json({ error: ruleError.error });
+    }
+
     const [requestResult] = await conn.query(
       `INSERT INTO course_selection_requests
        (student_id, academic_year_id, semester_id, status)
@@ -532,6 +545,18 @@ async function approveCourseSelectionRequest(req, res) {
       return res.status(409).json({
         error: "A requested course is no longer offered in this semester for the student's department. Reject the request so the student can choose again.",
       });
+    }
+
+    const approvalRuleError = await checkRegistration(conn, {
+      studentId: request.student_id,
+      academicYearId: request.academic_year_id,
+      semesterId: request.semester_id,
+      courseIds: itemIds,
+    });
+
+    if (approvalRuleError) {
+      await conn.rollback();
+      return res.status(approvalRuleError.status).json({ error: approvalRuleError.error });
     }
 
     for (const item of items) {

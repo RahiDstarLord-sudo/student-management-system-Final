@@ -391,6 +391,16 @@ Database greenfield_college, MariaDB 10.11.16. Only SELECT/SHOW queries ran, in 
 - Enrollments: 2 total, 2 active, 2 active without section. course_selections: 6 (all Selected). course_selection_requests: none.
 - Timetable: version 1 published (department 1, year 1, semester 1), 0 entries; version 4 draft, 0 entries. No year/semester has more than one published version. No timetable entry without a version.
 
+## Work Log — 2026-12-02 (Block BQ: portal redesign and learning modules)
+
+- Student and teacher portals moved into a shared shell (src/portal: PortalShell, ui kit, SVG charts, light/dark theme, hash routing). Existing tabs and panels kept and restyled; teacher portal split from one long page into sidebar views.
+- New: assignments and submissions, course materials, course announcements, student performance, anonymous course evaluation, admit card eligibility (fees due by exam start, attendance minimum 75%, admin override API), digital ID card with QR, student photo, transcript PDF, teacher password page.
+- Migration 035 (additive: 7 tables, 2 system_settings rows). Routes in backend/src/routes/learningRoutes.js (/teacher/, /student/, /admin/). Uploads via multer to UPLOAD_DIR, served only through checked download routes.
+- backend/scripts/demoSeed.js: demo data for an empty database only (refuses when any user exists).
+- Evidence (sandbox, MariaDB 10.11): backend suite 338/338 (11 new tests in learningModules.test.js); production build passed; HTTP walk of every new endpoint incl. wrong-teacher 404, wrong file type, graded resubmission refused, duplicate evaluation 409; browser flow (teacher creates assignment and shares material, student submits and evaluates); all 32 portal pages at 390px without side scroll; light and dark screenshots.
+- Block BR (same day): admin portal moved into the shared shell (dark mode included); new admin pages Learning Overview, Academic Rules, Admit Card Overrides, Help Center; migration 036 (course_prerequisites, registration.max_credits = 21, settings.manage seeded for admin); credit limit and prerequisites enforced on request and on approval (backend/src/utils/registrationRules.js); scripts/resetPassword.js. Evidence: backend suite 341/341; build passed; admin browser walk of 26 pages with no page error; admin UI flows (override, settings, prerequisite, help) and API checks (prerequisite refused, credit limit refused, loop and self-prerequisite refused).
+- Claude's choices, to confirm: grade scale left at the institution's 5-point scale (the prompt's 4.00 scale was not applied); admit card counts invoices due on or before the exam's first day; evaluation results hidden below 3 answers; a prerequisite counts as passed with any grade other than F.
+
 <!-- TRACKER-UPDATE-2026-11-29-B -->
 ## Work Log — 2026-11-29 (migrations 021–023)
 

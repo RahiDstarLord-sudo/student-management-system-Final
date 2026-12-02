@@ -111,6 +111,23 @@ function createHarness({
         return [{ affectedRows: 1 }, []];
       }
 
+      // Registration rules (credit limit and prerequisites, Block BQ).
+      if (normalized.startsWith("SELECT course_id FROM course_selections")) {
+        return [[], []];
+      }
+
+      if (normalized.startsWith("SELECT id, course_code, credits FROM courses")) {
+        return [params.map((id) => ({ id, course_code: `C${id}`, credits: state.courseCredits ?? 3 })), []];
+      }
+
+      if (normalized.startsWith("SELECT setting_value FROM system_settings")) {
+        return [[{ setting_value: "21" }], []];
+      }
+
+      if (normalized.startsWith("SELECT p.course_id")) {
+        return [[], []];
+      }
+
       throw new Error(`Unexpected query: ${normalized}`);
     },
 
@@ -322,4 +339,17 @@ test("refuses approval when a requested course is no longer offered in that seme
   assert.equal(h.response.statusCode, 409);
   assert.equal(h.state.rolledBack, true);
   assert.equal(h.state.queries.filter((q) => q.sql.startsWith("INSERT")).length, 0);
+});
+
+test("approval is refused when the courses exceed the credit limit", async () => {
+  const h = createHarness();
+  h.state.courseCredits = 12;
+
+  await controller.approveCourseSelectionRequest(h.req, h.response);
+
+  assert.equal(h.response.statusCode, 409);
+  assert.match(h.response.body.error, /24 credits; the limit is 21/);
+  assert.equal(h.state.rolledBack, true);
+  assert.equal(h.state.committed, false);
+  assert.equal(h.state.queries.filter((q) => q.sql.startsWith("INSERT INTO course_selections")).length, 0);
 });

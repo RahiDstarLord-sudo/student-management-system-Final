@@ -67,3 +67,6 @@ backend/database/backups/
 
 # Test files must always be tracked, whatever their name (*duplicate* once hid one)
 !backend/tests/*.test.js
+
+# Uploaded files (assignments, submissions, materials, photos)
+backend/uploads/

@@ -109,6 +109,56 @@ Checks before a release: `npm test` in `backend` (all tests must pass), `npm run
 
 New installation: create an empty `greenfield_college` database, then run `node scripts/migrate.js fresh-install` from `backend`, then `npm run db:migrate`. `fresh-install` refuses a database that already has tables. It loads `backend/schema` (all tables, the `teacher_courses` triggers, and the roles and permissions) and records migrations 001-024 as baseline without running them; later migrations then run normally. Then create the first admin account with `node scripts/createAdmin.js <email>` (password is typed at a hidden prompt; refuses if an admin account already exists).
 
+## Student and teacher portals (redesign, 2026-12-02)
+
+Both portals now share one frame (`src/portal/`): a sidebar grouped by area (collapsible on desktop,
+a drawer on phones), a top bar with breadcrumbs, a light/dark switch, a notification bell and a
+profile menu. The open page is kept in the address (`#/assignments`), so reload and Back keep it.
+
+New modules (migrations `035` and `036`, run `npm run db:migrate`):
+
+| Module | Teacher | Student |
+|---|---|---|
+| Assignments | create with deadline, marks and file; late and resubmission rules; see who submitted; grade with feedback | submit text and/or a file, resubmit until graded, see marks and feedback |
+| Course materials | upload files or links by week | browse and download by course and week |
+| Course announcements | post to one course; every enrolled student is notified | read on the dashboard and in each course |
+| Performance | per-student attendance, exam and assignment percentages, grade distribution, low-attendance list, CSV export | — |
+| Course evaluation | averages once at least 3 students answered | anonymous 5-question rating; answers are stored without the student |
+| Admit card | — | blocked when fees due by the exam start or attendance is below `attendance.minimum_percentage` (75); an administrator can allow it (`/api/admin/admit-card-overrides`) |
+| Digital ID card, transcript | — | ID card with QR code and photo; transcript and admit card print as PDF |
+
+Also redesigned: both dashboards, course registration, attendance marking (one tap per student,
+"mark the rest present"), and a password page for teachers. Uploaded files are kept in
+`backend/uploads` (or `UPLOAD_DIR`) and are only served to the signed-in owner, the course teacher
+or the enrolled student.
+
+Admin portal: moved into the same frame (sidebar, dark mode, bell, breadcrumbs) and gained four pages:
+**Learning Overview** (activity per course, courses without materials, evaluation ratings),
+**Academic Rules** (minimum attendance, credit limit per semester, course evaluation open/closed,
+course prerequisites), **Admit Card Overrides** and **Help Center**.
+
+Course registration (migration `036_prerequisites_and_credit_limit.sql`): a request above the credit
+limit (default 21) or for a course whose prerequisite the student has not passed is refused, when it
+is sent and again when it is approved. The student sees the limit and "Needs CSE201" badges.
+
+Forgotten password: `node scripts/resetPassword.js <teacher ID | student ID | email>` sets a
+temporary password; the user picks a new one at the next sign-in.
+
+New dependencies: `multer` (backend), `qrcode` (frontend). Run `npm install` in both folders.
+
+### Demo data (empty database only)
+
+```powershell
+cd .\backend
+node scripts/migrate.js fresh-install
+npm run db:migrate
+node scripts/demoSeed.js
+```
+
+It refuses to run if any user account exists. Every demo account uses the password `Demo@1234`:
+admin `admin@greenfield.edu`, teachers `GCT-2026-0001` to `GCT-2026-0005`, students
+`GC-2026-0001` to `GC-2026-0030` (`GC-2026-0002` has low attendance, `GC-2026-0003` owes fees).
+
 ## Security and project hygiene
 
 - `.env`, `node_modules`, `dist`, and `.git` are intentionally not included in this cleaned source package.

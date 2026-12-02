@@ -3,6 +3,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from
 import { API_BASE } from "./services/apiConfig";
 import "./App.css";
 import "./ui-foundations.css";
+import PortalShell from "./portal/PortalShell";
 /* BLOCK-AL-UIX-CODE-SPLIT */
 const StudentPortal = lazy(() => import("./StudentPortal"));
 const TeacherPortal = lazy(() => import("./TeacherPortal"));
@@ -21,6 +22,10 @@ const AdminDashboard = lazy(() => import("./AdminDashboard"));
 const ExaminationsPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.ExaminationsPage })));
 const TimetablePage = lazy(() => import("./AdminModules").then((m) => ({ default: m.TimetablePage })));
 const MessagesPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.MessagesPage })));
+const LearningOverviewPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.LearningOverviewPage })));
+const AcademicRulesPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.AcademicRulesPage })));
+const AdmitOverridesPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.AdmitOverridesPage })));
+const HelpCenterPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.HelpCenterPage })));
 const SettingsPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.SettingsPage })));
 import { NotificationList, useUnreadNotifications } from "./NotificationCenter";
 import { printReceipt } from "./feeReceipt";
@@ -69,6 +74,14 @@ const navigation = [
     ],
   },
   {
+    heading: "Learning",
+    items: [
+      { label: "Learning Overview", icon: "LO" },
+      { label: "Academic Rules", icon: "AC" },
+      { label: "Admit Card Overrides", icon: "AO" },
+    ],
+  },
+  {
     heading: "Administration",
     items: [
       { label: "Fees & Payments", icon: "FE" },
@@ -77,9 +90,22 @@ const navigation = [
       { label: "Messages", icon: "MS" },
       { label: "Announcements", icon: "AN" },
       { label: "Settings", icon: "SE" },
+      { label: "Help Center", icon: "HC" },
     ],
   },
 ];
+
+// Icons of the admin pages in the shared portal sidebar.
+const ADMIN_ICONS = {
+  Dashboard: "dashboard", Students: "users", "Registration & IDs": "idcard", "Course Requests": "select",
+  Teachers: "user", "Teacher Course Assignments": "book", "Teacher Availability": "clock", "Academic Structure": "grid",
+  "Teacher Profile Approvals": "checkCircle", Courses: "courses", Attendance: "check", "Attendance Reports": "chart",
+  Examinations: "exam", Results: "award", Timetable: "calendar", "Learning Overview": "sparkle", "Academic Rules": "shield",
+  "Admit Card Overrides": "ticket", "Fees & Payments": "wallet", "Fee Reports": "trend", "Leave Requests": "leave",
+  Messages: "mail", Announcements: "megaphone", Settings: "lock", "Help Center": "info",
+};
+// These pages draw their own title.
+const SELF_HEADED_PAGES = ["Learning Overview", "Academic Rules", "Admit Card Overrides", "Help Center"];
 
 const navIconPaths = {
   DB: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
@@ -536,212 +562,33 @@ if (user.role !== "admin") {
      04. MAIN ADMIN LAYOUT
   ========================================================= */
 
+  const adminName = user.name || user.full_name || user.email || "Administrator";
+
   return (
-    <div className="app">
-
-      {/* Mobile Sidebar Backdrop */}
-
-      {mobileMenu && (
-        <button
-          className="sidebar-backdrop"
-          aria-label="Close navigation"
-          onClick={() => setMobileMenu(false)}
-        />
-      )}
-
-      {/* ================= SIDEBAR ================= */}
-
-      <aside
-        className={`sidebar ${mobileMenu ? "sidebar-visible" : ""}`}
-      >
-        <div className="brand">
-          <div className="brand-mark">G</div>
-
-          <div>
-            <h2>Greenfield</h2>
-            <span>University portal</span>
-          </div>
-
-          <button
-            className="mobile-close"
-            onClick={() => setMobileMenu(false)}
-            aria-label="Close menu"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="institution">
-          <div className="institution-symbol">G</div>
-
-          <div>
-            <strong>Greenfield University</strong>
-            <span>University Portal</span>
-          </div>
-
-          <span className="institution-arrow">⌄</span>
-        </div>
-
-        <nav className="navigation">
-          {navigation.map((group) => (
-            <div className="nav-group" key={group.heading}>
-              <p className="nav-heading">{group.heading}</p>
-
-              {group.items.map((item) => (
-                <button
-                  key={item.label}
-                  className={`nav-link ${
-                    activePage === item.label ? "selected" : ""
-                  }`}
-                  onClick={() => selectPage(item.label)}
-                >
-                  <span className="nav-symbol"><NavIcon name={item.icon} /></span>
-                  <span>{item.label}</span>
-
-
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-
-        {/* Sidebar Footer */}
-
-        <div className="sidebar-footer">
-          <div className="help-box">
-            <span>SUPPORT</span>
-            <strong>Need assistance?</strong>
-            <p>Contact the administration support team.</p>
-
-            <button onClick={() => selectPage("Help Center")}>
-              Help centre <span>↗</span>
-            </button>
-          </div>
-
-          <div className="admin-profile">
-            <div className="admin-avatar">{(user.name || user.full_name || user.email || "AD").split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>
-
-            <div className="admin-details">
-              <strong>{user.name || user.full_name || user.email || "Administrator"}</strong>
-              <span>Administrator</span>
-            </div>
-
-            <span className="profile-dots">•••</span>
-          </div>
-        </div>
-      </aside>
-
-      {/* ================= MAIN CONTENT ================= */}
-
-      <main className="main">
-
-        {/* ================= TOPBAR ================= */}
-
-        <header className="topbar">
-          <div className="topbar-left">
-            <button
-              className="mobile-menu"
-              onClick={() => setMobileMenu(true)}
-              aria-label="Open menu"
-            >
-              {"\u2630"}
-            </button>
-
-            <div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{activePage}</strong></div>
-          </div>
-
-          <div className="topbar-right">
-
-            {/* Global Search */}
-
-            <div className="top-search">
-              <span>{"\u2315"}</span>
-
-              <input
-                placeholder="Search students, courses..."
-                value={search}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setSearch(value);
-
-                  if (value.trim()) {
-                    setActivePage("Students");
-                  }
-                }}
-              />
-
-              <kbd>Ctrl K</kbd>
-            </div>
-
-            {/* Notifications */}
-
-            <div className="dropdown-wrap">
-              <button
-                className="header-icon"
-                aria-label="Notifications"
-                onClick={() => {
-                  setNotificationsOpen(!notificationsOpen);
-                  setProfileOpen(false);
-                }}
-              >
-                {"\u25C9"}{unreadNotifications > 0 && <i />}
-              </button>
-
-              {notificationsOpen && (
-                <div className="dropdown" style={{ width: "auto" }}>
-                  <strong>Notifications</strong>
-                  <p>Your latest notifications</p>
-                  <NotificationList compact onChange={() => setNotificationsSeen((n) => n + 1)} />
-                </div>
-              )}
-            </div>
-
-            {/* Administrator Profile */}
-
-            <div className="dropdown-wrap">
-              <button
-                className="header-profile"
-                onClick={() => {
-                  setProfileOpen(!profileOpen);
-                  setNotificationsOpen(false);
-                }}
-              >
-                <div className="admin-avatar small">{(user.name || user.full_name || user.email || "AD").split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>
-                <span>{user.name || user.full_name || user.email || "Administrator"}</span>
-                <b>{"\u2304"}</b>
-              </button>
-
-              {profileOpen && (
-                <div className="dropdown profile-dropdown">
-                  <strong>{user.name || user.full_name || user.email || "Administrator"}</strong>
-                  <p>Administrator</p>
-
-                  <button
-                    onClick={() => {
-                      selectPage("Settings");
-                      setProfileOpen(false);
-                    }}
-                  >
-                    Account settings
-                  </button>
-
-                  <button onClick={() => setProfileOpen(false)}>
-                    Close menu
-                  </button>
-
-                  <button onClick={logout}>Log out</button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
+    <PortalShell
+      portalLabel="Admin Portal"
+      nav={navigation.map((group) => ({
+        label: group.heading,
+        items: group.items.map((item) => ({ key: item.label, label: item.label, icon: ADMIN_ICONS[item.label] || "grid", notifications: item.label === "Announcements" })),
+      }))}
+      active={activePage}
+      onNavigate={selectPage}
+      onLogout={logout}
+      notificationsKey={activePage}
+      user={{ name: adminName, code: "Administrator", subtitle: user.email || "Administrator" }}
+      profileItems={[
+        { key: "Settings", label: "Account settings", icon: "lock" },
+        { key: "Help Center", label: "Help centre", icon: "info" },
+      ]}
+    >
+    <div className="app ps-admin">
         {/* ================= PAGE CONTENT ================= */}
 
         <div className="content">
 
           {/* Page Heading */}
 
+          {!SELF_HEADED_PAGES.includes(activePage) && (
           <section className={`page-heading ${activePage === "Dashboard" ? "dashboard-page-heading" : ""}`}>
             <div>
               <p className="eyebrow">{date}</p>
@@ -770,6 +617,7 @@ if (user.role !== "admin") {
 
             </div>
           </section>
+          )}
 
           {/* =================================================
              DASHBOARD PAGE
@@ -1045,6 +893,18 @@ if (user.role !== "admin") {
           ) : activePage === "Settings" ? (
             <SettingsPage user={user} onLogout={logout} />
 
+          ) : activePage === "Learning Overview" ? (
+            <LearningOverviewPage />
+
+          ) : activePage === "Academic Rules" ? (
+            <AcademicRulesPage />
+
+          ) : activePage === "Admit Card Overrides" ? (
+            <AdmitOverridesPage />
+
+          ) : activePage === "Help Center" ? (
+            <HelpCenterPage />
+
           ) : (
             <section className="surface coming-soon">
               <div className="coming-icon">▦</div>
@@ -1067,12 +927,7 @@ if (user.role !== "admin") {
 
           {/* ================= FOOTER ================= */}
 
-          <footer className="footer">
-            <span>© 2026 Greenfield University · Administration Portal</span>
-            <span>Academic year 2026–2027</span>
-          </footer>
         </div>
-      </main>
 
       {/* =================================================
          05. EDIT STUDENT MODAL
@@ -1245,6 +1100,7 @@ if (user.role !== "admin") {
 
 
     </div>
+    </PortalShell>
   );
 }
 
