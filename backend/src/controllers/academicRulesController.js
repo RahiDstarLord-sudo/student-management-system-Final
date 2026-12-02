@@ -4,13 +4,14 @@
 const db = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLogger");
 const { evaluationSummary } = require("../utils/learningRules");
-const { DEFAULT_MAX_CREDITS, passedCourseCodes } = require("../utils/registrationRules");
+const { DEFAULT_MAX_CREDITS, loadSemesterAccess, nextSectionCode, passedCourseCodes, pickSection, sectionCapacity, semesterSections } = require("../utils/registrationRules");
 
 const pool = () => db.promise();
 
 const SETTINGS = {
   attendanceMinimum: { key: "attendance.minimum_percentage", type: "number", group: "attendance", description: "Minimum attendance (percent) for an examination admit card and the low-attendance warning", fallback: "75" },
   maxCredits: { key: "registration.max_credits", type: "number", group: "registration", description: "Most credits a student may register for in one semester", fallback: String(DEFAULT_MAX_CREDITS) },
+  sectionCapacity: { key: "registration.section_capacity", type: "number", group: "registration", description: "Seats in a new section opened automatically when the others are full", fallback: "40" },
   evaluationOpen: { key: "evaluation.open", type: "boolean", group: "evaluation", description: "Students may submit the anonymous course evaluation", fallback: "1" },
 };
 
@@ -27,6 +28,7 @@ async function readSettings() {
   return {
     attendanceMinimum: Number(value("attendanceMinimum")),
     maxCredits: Number(value("maxCredits")),
+    sectionCapacity: Number(value("sectionCapacity")),
     evaluationOpen: ["1", "true", "yes"].includes(String(value("evaluationOpen")).toLowerCase()),
   };
 }
@@ -45,10 +47,13 @@ async function updateAcademicSettings(req, res) {
   const credits = Number(body.maxCredits);
   if (!Number.isFinite(attendance) || attendance < 0 || attendance > 100) return res.status(400).json({ error: "Minimum attendance must be between 0 and 100" });
   if (!Number.isFinite(credits) || credits < 1 || credits > 60 || Math.round(credits * 2) !== credits * 2) return res.status(400).json({ error: "The credit limit must be between 1 and 60 (half credits allowed)" });
+  const seats = body.sectionCapacity === undefined ? null : Number(body.sectionCapacity);
+  if (seats !== null && (!Number.isInteger(seats) || seats < 1 || seats > 500)) return res.status(400).json({ error: "Seats per section must be a whole number from 1 to 500" });
   if (typeof body.evaluationOpen !== "boolean") return res.status(400).json({ error: "Say whether course evaluation is open" });
   try {
     const before = await readSettings();
     const values = { attendanceMinimum: String(attendance), maxCredits: String(credits), evaluationOpen: body.evaluationOpen ? "1" : "0" };
+    if (seats !== null) values.sectionCapacity = String(seats);
     for (const [name, value] of Object.entries(values)) {
       const s = SETTINGS[name];
       await pool().query(
@@ -215,7 +220,39 @@ async function myRegistrationRules(req, res) {
     const passed = rows.length ? [...(await passedCourseCodes(pool(), req.user.studentId))] : [];
     const prerequisites = {};
     rows.forEach((row) => { (prerequisites[row.courseId] = prerequisites[row.courseId] || []).push(row.code); });
-    return res.json({ maxCredits: settings.maxCredits, prerequisites, passed });
+    // Semester progression and seats in the sections of each semester the student may register for.
+    const [[student]] = await pool().query("SELECT department_id FROM students WHERE student_id = ?", [req.user.studentId]);
+    const [[year]] = await pool().query("SELECT id FROM academic_years WHERE status = 'Active' ORDER BY start_date DESC LIMIT 1");
+    let access = { progress: [], currentSemesterId: null, allowedSemesterIds: [] };
+    const seats = {};
+    if (student && student.department_id && year) {
+      access = await loadSemesterAccess(pool(), { studentId: req.user.studentId, departmentId: student.department_id, academicYearId: year.id });
+      const capacity = await sectionCapacity(pool());
+      for (const semesterId of access.allowedSemesterIds) {
+        const sections = await semesterSections(pool(), semesterId);
+        const [[mine]] = await pool().query(
+          `SELECT sec.section_code FROM student_enrollments se INNER JOIN sections sec ON sec.id = se.section_id
+           WHERE se.student_id = ? AND se.academic_year_id = ? AND se.semester_id = ? AND se.status = 'Active'`,
+          [req.user.studentId, year.id, semesterId]
+        );
+        const open = pickSection(sections, capacity);
+        seats[semesterId] = {
+          sections: sections.map((sec) => ({ code: sec.section_code, filled: sec.filled, capacity: Number(sec.capacity) > 0 ? Number(sec.capacity) : capacity })),
+          mySection: mine ? mine.section_code : null,
+          nextSection: open ? open.section_code : nextSectionCode(sections.map((sec) => sec.section_code)),
+          nextIsNew: !open,
+          capacity,
+        };
+      }
+    }
+    return res.json({
+      maxCredits: settings.maxCredits,
+      prerequisites,
+      passed,
+      currentSemesterId: access.currentSemesterId,
+      progress: access.progress,
+      seats,
+    });
   } catch (err) {
     return fail(res, err, "Could not load the registration rules");
   }

@@ -81,7 +81,7 @@ export function AcademicRulesPage() {
     event.preventDefault();
     setBusy(true);
     try {
-      const result = await apiCall("/admin/academic-settings", { method: "PUT", body: { attendanceMinimum: Number(form.attendanceMinimum), maxCredits: Number(form.maxCredits), evaluationOpen: Boolean(form.evaluationOpen) } });
+      const result = await apiCall("/admin/academic-settings", { method: "PUT", body: { attendanceMinimum: Number(form.attendanceMinimum), maxCredits: Number(form.maxCredits), sectionCapacity: Number(form.sectionCapacity), evaluationOpen: Boolean(form.evaluationOpen) } });
       notify(result.message);
       settings.reload();
     } catch (err) {
@@ -128,6 +128,9 @@ export function AcademicRulesPage() {
               <Field label="Credit limit per semester" hint="A course registration above this is refused" wide>
                 <input type="number" min="1" max="60" step="0.5" required value={form.maxCredits} onChange={(e) => setForm({ ...form, maxCredits: e.target.value })} />
               </Field>
+              <Field label="Seats per new section" hint="When every section of a semester is full, the next section (B, C …) opens with this many seats" wide>
+                <input type="number" min="1" max="500" step="1" required value={form.sectionCapacity} onChange={(e) => setForm({ ...form, sectionCapacity: e.target.value })} />
+              </Field>
               <div className="ps-field is-wide">
                 <span>Course evaluation</span>
                 <label className="ps-check"><input type="checkbox" checked={Boolean(form.evaluationOpen)} onChange={(e) => setForm({ ...form, evaluationOpen: e.target.checked })} />Students may submit the anonymous course evaluation</label>
@@ -167,6 +170,8 @@ export function AcademicRulesPage() {
         </Card>
       </div>
       <Alert tone="info" icon="info">
+        A student registers only for the first semester they have not completed: later semesters stay locked (and their courses hidden) until every course of the earlier one is passed.
+        On approval the student is placed in the first section with a free seat; when all are full the next section opens automatically and you are notified to assign its teachers and timetable.
         Prerequisites count as passed when the student has a result for that course with a grade other than F (earlier results or a published examination). The credit limit and prerequisites are checked when a student sends a request and again when it is approved.
       </Alert>
     </>

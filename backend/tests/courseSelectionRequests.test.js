@@ -128,6 +128,25 @@ function createHarness({
         return [[], []];
       }
 
+      // Automatic section allocation (Block BS).
+      if (normalized.startsWith("SELECT id, section_id FROM student_enrollments")) {
+        return [[{ id: 7, section_id: null }], []];
+      }
+
+      if (normalized.startsWith("SELECT s.id, s.section_code")) {
+        return [state.sections ?? [{ id: 4, section_code: "A", capacity: 40, batch_id: 2, filled: 12 }], []];
+      }
+
+      if (normalized.startsWith("INSERT INTO sections")) {
+        state.openedSection = params;
+        return [{ insertId: 5 }, []];
+      }
+
+      if (normalized.startsWith("UPDATE student_enrollments SET section_id")) {
+        state.placedIn = params[0];
+        return [{ affectedRows: 1 }, []];
+      }
+
       throw new Error(`Unexpected query: ${normalized}`);
     },
 
@@ -352,4 +371,24 @@ test("approval is refused when the courses exceed the credit limit", async () =>
   assert.equal(h.state.rolledBack, true);
   assert.equal(h.state.committed, false);
   assert.equal(h.state.queries.filter((q) => q.sql.startsWith("INSERT INTO course_selections")).length, 0);
+});
+
+test("approval places the student in the first section with a free seat", async () => {
+  const h = createHarness();
+  await controller.approveCourseSelectionRequest(h.req, h.response);
+  assert.equal(h.response.statusCode, 200);
+  assert.equal(h.state.placedIn, 4);
+  assert.equal(h.state.openedSection, undefined);
+  assert.deepEqual(h.response.body.section, { id: 4, code: "A", created: false });
+});
+
+test("approval opens Section B when Section A is full", async () => {
+  const h = createHarness();
+  h.state.sections = [{ id: 4, section_code: "A", capacity: 40, batch_id: 2, filled: 40 }];
+  await controller.approveCourseSelectionRequest(h.req, h.response);
+  assert.equal(h.response.statusCode, 200);
+  assert.deepEqual(h.state.openedSection, [2, 2, "B", "Section B", 21]);
+  assert.equal(h.state.placedIn, 5);
+  assert.equal(h.response.body.section.created, true);
+  assert.match(h.response.body.message, /Section B \(new section opened\)/);
 });

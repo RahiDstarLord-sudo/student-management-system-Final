@@ -411,7 +411,7 @@ function CourseSelectionTab() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [rules, setRules] = useState({ maxCredits: null, prerequisites: {}, passed: [] });
+  const [rules, setRules] = useState({ maxCredits: null, prerequisites: {}, passed: [], seats: {}, progress: [] });
 
   useEffect(() => {
     apiCall("/student/registration-rules").then(setRules).catch(() => {});
@@ -425,7 +425,9 @@ function CourseSelectionTab() {
         if (result.semesters?.length) {
           // Open the semester the student is registered in (or has a request for), else the first.
           const first =
-            result.semesters.find((item) => (item.selectedCourseIds || []).length || item.requestStatus === "Pending") ||
+            result.semesters.find((item) => !item.locked && ((item.selectedCourseIds || []).length || item.requestStatus === "Pending")) ||
+            result.semesters.find((item) => Number(item.id) === Number(result.currentSemesterId)) ||
+            result.semesters.find((item) => !item.locked) ||
             result.semesters[0];
           setSemesterId(String(first.id));
           setSelectedIds(shownCourseIds(first));
@@ -517,6 +519,7 @@ function CourseSelectionTab() {
   }
 
   const chosen = (semester?.courses || []).filter((course) => selectedIds.includes(Number(course.id)));
+  const seat = rules.seats ? rules.seats[semesterId] : null;
   const chosenCredits = chosen.reduce((sum, course) => sum + Number(course.credits || 0), 0);
 
   return (
@@ -528,13 +531,32 @@ function CourseSelectionTab() {
         actions={
           <select className="ps-select" aria-label="Semester" value={semesterId} onChange={(e) => changeSemester(e.target.value)}>
             {data.semesters.map((item) => (
-              <option key={item.id} value={item.id}>
+              <option key={item.id} value={item.id} disabled={item.locked && !item.complete}>
                 {item.semester_name || `Semester ${item.semester_number}`}
+                {item.complete ? " — completed" : item.locked ? " — locked" : Number(item.id) === Number(data.currentSemesterId) ? " — current" : ""}
               </option>
             ))}
           </select>
         }
       />
+
+      {(rules.progress || []).length > 0 && (
+        <div className="ps-row" style={{ marginBottom: 16 }}>
+          {rules.progress.map((item) => (
+            <Badge key={item.id} tone={item.complete ? "good" : Number(item.id) === Number(rules.currentSemesterId) ? "info" : "neutral"} dot>
+              {item.name}: {item.complete ? "completed" : Number(item.id) === Number(rules.currentSemesterId) ? `current · ${item.passed}/${item.courses} passed` : "locked"}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      {semester?.locked && (
+        <Alert tone="info" icon="lock">
+          {semester.complete
+            ? <><strong>{semester.semester_name} is completed.</strong> You have passed every course of this semester.</>
+            : <><strong>{semester.semester_name} is locked.</strong> It opens after you pass every course of the earlier semester.</>}
+        </Alert>
+      )}
 
       {semester?.requestStatus === "Pending" && (
         <Alert tone="warn" icon="clock">
@@ -626,6 +648,29 @@ function CourseSelectionTab() {
                 ))}
               </ul>
             ) : <EmptyState icon="select" title="Nothing selected">Tick the courses you want to take.</EmptyState>}
+            {seat && (
+              <div className="ps-mt">
+                <h3 className="ps-week">Sections and seats</h3>
+                <ul className="ps-barlist">
+                  {seat.sections.map((sec) => (
+                    <li key={sec.code}>
+                      <div className="ps-barlist-top">
+                        <span>Section {sec.code}{seat.mySection === sec.code ? " (yours)" : ""}</span>
+                        <strong className={sec.filled >= sec.capacity ? "is-low" : ""}>{sec.filled >= sec.capacity ? "Full" : `${sec.capacity - sec.filled} seats left`}</strong>
+                      </div>
+                      <Progress value={sec.filled} max={sec.capacity} tone={sec.filled >= sec.capacity ? "bad" : sec.filled >= sec.capacity * 0.85 ? "warn" : undefined} />
+                    </li>
+                  ))}
+                </ul>
+                {!seat.mySection && (
+                  <Alert tone={seat.nextIsNew ? "warn" : "info"} icon="users">
+                    {seat.nextIsNew
+                      ? <>Every section is full. When your request is approved, <strong>Section {seat.nextSection}</strong> opens and you are placed in it.</>
+                      : <>When your request is approved you are placed in <strong>Section {seat.nextSection}</strong>.</>}
+                  </Alert>
+                )}
+              </div>
+            )}
             {!isPending && (
               <button
                 type="button"
@@ -640,7 +685,11 @@ function CourseSelectionTab() {
           </Card>
         </div>
       ) : (
-        <Card><EmptyState icon="courses" title="No courses offered yet">No courses are available for this semester yet.</EmptyState></Card>
+        <Card>
+          {semester?.locked
+            ? <EmptyState icon="lock" title="Courses hidden">{semester.complete ? "You have already completed this semester." : "The courses of this semester appear once the earlier semester is passed."}</EmptyState>
+            : <EmptyState icon="courses" title="No courses offered yet">No courses are available for this semester yet.</EmptyState>}
+        </Card>
       )}
     </>
   );

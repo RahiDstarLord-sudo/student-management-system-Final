@@ -115,7 +115,7 @@ Both portals now share one frame (`src/portal/`): a sidebar grouped by area (col
 a drawer on phones), a top bar with breadcrumbs, a light/dark switch, a notification bell and a
 profile menu. The open page is kept in the address (`#/assignments`), so reload and Back keep it.
 
-New modules (migrations `035` and `036`, run `npm run db:migrate`):
+New modules (migrations `035` to `037`, run `npm run db:migrate`):
 
 | Module | Teacher | Student |
 |---|---|---|
@@ -140,6 +140,13 @@ course prerequisites), **Admit Card Overrides** and **Help Center**.
 Course registration (migration `036_prerequisites_and_credit_limit.sql`): a request above the credit
 limit (default 21) or for a course whose prerequisite the student has not passed is refused, when it
 is sent and again when it is approved. The student sees the limit and "Needs CSE201" badges.
+
+Semester progression and sections (migration `037_section_capacity.sql`): a student registers only
+for the first semester they have not completed; later semesters stay locked and their courses
+hidden until every course of the earlier one is passed (a registration already in progress is
+kept). On approval the student is placed in the first section of the semester with a free seat;
+when all are full the next section (B, C …) opens with `registration.section_capacity` seats
+(default 40) and the administrators are notified to assign its teachers and timetable.
 
 Forgotten password: `node scripts/resetPassword.js <teacher ID | student ID | email>` sets a
 temporary password; the user picks a new one at the next sign-in.

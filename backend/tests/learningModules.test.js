@@ -166,3 +166,28 @@ test("registration is refused above the credit limit and without a passed prereq
     db.query = original;
   }
 });
+
+test("semester access: the first semester not passed is open, later ones are closed", () => {
+  const reg = require("../src/utils/registrationRules");
+  const semesters = [{ id: 1, semester_number: 1 }, { id: 2, semester_number: 2 }, { id: 3, semester_number: 3 }];
+  const courses = [{ semester_id: 1, course_code: "A101" }, { semester_id: 1, course_code: "A102" }, { semester_id: 2, course_code: "A201" }];
+  let access = reg.semesterAccess({ semesters, courses, passed: new Set(["A101"]) });
+  assert.equal(access.currentSemesterId, 1);
+  assert.deepEqual(access.allowedSemesterIds, [1]);
+  access = reg.semesterAccess({ semesters, courses, passed: new Set(["A101", "A102"]) });
+  assert.equal(access.currentSemesterId, 2);
+  assert.deepEqual(access.allowedSemesterIds, [2]);
+  // A registration already in progress is kept.
+  access = reg.semesterAccess({ semesters, courses, passed: new Set(), activeSemesterIds: [2] });
+  assert.deepEqual(access.allowedSemesterIds, [1, 2]);
+});
+
+test("sections fill in order and the next code is opened when all are full", () => {
+  const reg = require("../src/utils/registrationRules");
+  assert.equal(reg.pickSection([{ id: 1, section_code: "A", capacity: 40, filled: 40 }, { id: 2, section_code: "B", capacity: null, filled: 39 }], 40).id, 2);
+  assert.equal(reg.pickSection([{ id: 1, section_code: "A", capacity: 40, filled: 40 }], 40), null);
+  assert.equal(reg.nextSectionCode(["A"]), "B");
+  assert.equal(reg.nextSectionCode(["A", "B", "C"]), "D");
+  assert.equal(reg.nextSectionCode([]), "A");
+  assert.equal(reg.nextSectionCode(["A-TEST"]), "A");
+});

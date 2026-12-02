@@ -1,6 +1,7 @@
 ﻿
 const db = require("../config/db");
-const { checkRegistration } = require("../utils/registrationRules");
+const { assignSection, checkRegistration, loadSemesterAccess } = require("../utils/registrationRules");
+const { notifyStudent } = require("../utils/notify");
 const { writeAuditLog } = require("../utils/auditLogger");
 
 function studentOnly(req, res) {
@@ -128,9 +129,21 @@ async function getCourseSelectionData(req, res) {
       pendingItems = items;
     }
 
+    const access = await loadSemesterAccess(db.promise(), {
+      studentId: req.user.studentId,
+      departmentId,
+      academicYearId: academicYear.id,
+    });
+    const allowed = new Set(access.allowedSemesterIds);
+    const progressById = new Map(access.progress.map((item) => [item.id, item]));
+
     return res.json({
       academicYear,
+      currentSemesterId: access.currentSemesterId,
+      progress: access.progress,
       semesters: semesters.map((semester) => {
+        // A later semester stays closed (and its courses hidden) until the earlier ones are passed.
+        const locked = !allowed.has(Number(semester.id));
         const latestRequest = latestRequests.find(
           (request) =>
             Number(request.semester_id) === Number(semester.id)
@@ -139,10 +152,15 @@ async function getCourseSelectionData(req, res) {
         return {
           ...semester,
 
-          courses: courses.filter(
-            (course) =>
-              Number(course.semester_id) === Number(semester.id)
-          ),
+          locked,
+          complete: Boolean(progressById.get(Number(semester.id))?.complete),
+
+          courses: locked
+            ? []
+            : courses.filter(
+                (course) =>
+                  Number(course.semester_id) === Number(semester.id)
+              ),
 
           selectedCourseIds: selected
             .filter(
@@ -259,6 +277,22 @@ async function saveCourseSelection(req, res) {
       await conn.rollback();
       return res.status(400).json({
         error: "This semester is not available for your department",
+      });
+    }
+
+    const access = await loadSemesterAccess(conn, {
+      studentId: req.user.studentId,
+      departmentId: students[0].department_id,
+      academicYearId: yearId,
+    });
+
+    if (!access.allowedSemesterIds.includes(semesterId)) {
+      await conn.rollback();
+      const current = access.progress.find((item) => item.id === access.currentSemesterId);
+      return res.status(403).json({
+        error: current
+          ? `Registration for this semester opens after you pass every course of ${current.name}. Register for ${current.name} now.`
+          : "You have completed every semester of your program",
       });
     }
 
@@ -586,6 +620,14 @@ async function approveCourseSelectionRequest(req, res) {
       ]
     );
 
+    // Seat the student in the first section with a free seat; open the next section when all are full.
+    const section = await assignSection(conn, {
+      studentId: request.student_id,
+      academicYearId: request.academic_year_id,
+      semesterId: request.semester_id,
+      departmentId: students[0].department_id,
+    });
+
     await conn.query(
       `UPDATE course_selection_requests
        SET status = 'Approved',
@@ -601,12 +643,36 @@ async function approveCourseSelectionRequest(req, res) {
       action: "COURSE_SELECTION_APPROVED",
       entityType: "course_selection_request",
       entityId: requestId,
-      newValues: { status: "Approved" },
+      newValues: { status: "Approved", sectionId: section ? section.sectionId : null, sectionOpened: Boolean(section && section.created) },
     });
+
+    if (section && section.sectionCode) {
+      notifyStudent(request.student_id, {
+        title: `Course registration approved: Section ${section.sectionCode}`,
+        message: `Your courses are approved and you are placed in Section ${section.sectionCode}.`,
+        type: "Registration",
+      });
+    }
+
+    if (section && section.created) {
+      db.query(
+        `INSERT INTO notifications (user_id, title, message, notification_type)
+         SELECT id, ?, ?, 'Registration' FROM users WHERE role = 'admin' AND status = 'active'`,
+        [
+          `Section ${section.sectionCode} opened automatically`,
+          `The other sections of this semester were full. Assign teachers to Section ${section.sectionCode} (Teacher Course Assignments) and add it to the timetable.`,
+        ],
+        (notifyErr) => { if (notifyErr) console.error("Section notification error:", notifyErr.message); }
+      );
+      writeAuditLog(req, { action: "SECTION_OPENED_AUTOMATICALLY", entityType: "section", entityId: section.sectionId, newValues: { semesterId: request.semester_id, sectionCode: section.sectionCode } });
+    }
 
     return res.json({
       success: true,
-      message: "Course selection request approved",
+      message: section && section.sectionCode
+        ? `Course selection request approved; student placed in Section ${section.sectionCode}${section.created ? " (new section opened)" : ""}`
+        : "Course selection request approved",
+      section: section ? { id: section.sectionId, code: section.sectionCode, created: section.created } : null,
     });
   } catch (error) {
     await conn.rollback();
