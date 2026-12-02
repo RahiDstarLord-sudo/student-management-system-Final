@@ -25,6 +25,7 @@ const MessagesPage = lazy(() => import("./AdminModules").then((m) => ({ default:
 const LearningOverviewPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.LearningOverviewPage })));
 const AcademicRulesPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.AcademicRulesPage })));
 const AdmitOverridesPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.AdmitOverridesPage })));
+const StudentSemestersPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.StudentSemestersPage })));
 const HelpCenterPage = lazy(() => import("./admin/AdminLearningPages").then((m) => ({ default: m.HelpCenterPage })));
 const SettingsPage = lazy(() => import("./AdminModules").then((m) => ({ default: m.SettingsPage })));
 import { NotificationList, useUnreadNotifications } from "./NotificationCenter";
@@ -76,6 +77,7 @@ const navigation = [
   {
     heading: "Learning",
     items: [
+      { label: "Student Semesters", icon: "SS" },
       { label: "Learning Overview", icon: "LO" },
       { label: "Academic Rules", icon: "AC" },
       { label: "Admit Card Overrides", icon: "AO" },
@@ -100,12 +102,12 @@ const ADMIN_ICONS = {
   Dashboard: "dashboard", Students: "users", "Registration & IDs": "idcard", "Course Requests": "select",
   Teachers: "user", "Teacher Course Assignments": "book", "Teacher Availability": "clock", "Academic Structure": "grid",
   "Teacher Profile Approvals": "checkCircle", Courses: "courses", Attendance: "check", "Attendance Reports": "chart",
-  Examinations: "exam", Results: "award", Timetable: "calendar", "Learning Overview": "sparkle", "Academic Rules": "shield",
+  Examinations: "exam", Results: "award", Timetable: "calendar", "Student Semesters": "calendar", "Learning Overview": "sparkle", "Academic Rules": "shield",
   "Admit Card Overrides": "ticket", "Fees & Payments": "wallet", "Fee Reports": "trend", "Leave Requests": "leave",
   Messages: "mail", Announcements: "megaphone", Settings: "lock", "Help Center": "info",
 };
 // These pages draw their own title.
-const SELF_HEADED_PAGES = ["Learning Overview", "Academic Rules", "Admit Card Overrides", "Help Center"];
+const SELF_HEADED_PAGES = ["Student Semesters", "Learning Overview", "Academic Rules", "Admit Card Overrides", "Help Center"];
 
 const navIconPaths = {
   DB: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
@@ -892,6 +894,9 @@ if (user.role !== "admin") {
 
           ) : activePage === "Settings" ? (
             <SettingsPage user={user} onLogout={logout} />
+
+          ) : activePage === "Student Semesters" ? (
+            <StudentSemestersPage />
 
           ) : activePage === "Learning Overview" ? (
             <LearningOverviewPage />

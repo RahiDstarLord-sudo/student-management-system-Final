@@ -14,6 +14,7 @@ const asTeacher = [requireAuth, requireTeacher];
 const asStudent = [requireAuth, requireStudent];
 const examAdmin = [requireAuth, requireRole("admin"), requirePermission("examinations.manage")];
 const settingsAdmin = [requireAuth, requireRole("admin"), requirePermission("settings.manage")];
+const studentAdmin = [requireAuth, requireRole("admin"), requirePermission("students.update")];
 const courseAdmin = [requireAuth, requireRole("admin"), requirePermission("courses.manage")];
 
 /* Teacher */
@@ -65,6 +66,8 @@ router.put("/admin/academic-settings", ...settingsAdmin, rules.updateAcademicSet
 router.get("/admin/course-prerequisites", ...courseAdmin, rules.listPrerequisites);
 router.post("/admin/course-prerequisites", ...courseAdmin, rules.addPrerequisite);
 router.delete("/admin/course-prerequisites/:id", ...courseAdmin, rules.removePrerequisite);
+router.get("/admin/student-semesters", ...studentAdmin, rules.listStudentSemesters);
+router.put("/admin/student-semesters", ...studentAdmin, rules.setStudentSemesters);
 router.get("/admin/learning-overview", ...courseAdmin, rules.learningOverview);
 
 module.exports = router;

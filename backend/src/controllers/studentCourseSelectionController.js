@@ -140,6 +140,7 @@ async function getCourseSelectionData(req, res) {
     return res.json({
       academicYear,
       currentSemesterId: access.currentSemesterId,
+      assignedByAdmin: Boolean(access.assignedByAdmin),
       progress: access.progress,
       semesters: semesters.map((semester) => {
         // A later semester stays closed (and its courses hidden) until the earlier ones are passed.
@@ -290,7 +291,9 @@ async function saveCourseSelection(req, res) {
       await conn.rollback();
       const current = access.progress.find((item) => item.id === access.currentSemesterId);
       return res.status(403).json({
-        error: current
+        error: access.assignedByAdmin && current
+          ? `The administration set your semester to ${current.name}. You can register for ${current.name} only.`
+          : current
           ? `Registration for this semester opens after you pass every course of ${current.name}. Register for ${current.name} now.`
           : "You have completed every semester of your program",
       });

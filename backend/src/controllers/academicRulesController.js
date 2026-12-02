@@ -250,11 +250,88 @@ async function myRegistrationRules(req, res) {
       prerequisites,
       passed,
       currentSemesterId: access.currentSemesterId,
+      assignedByAdmin: Boolean(access.assignedByAdmin),
       progress: access.progress,
       seats,
     });
   } catch (err) {
     return fail(res, err, "Could not load the registration rules");
+  }
+}
+
+/* ---------- Administrator: each student's current semester ---------- */
+
+async function listStudentSemesters(req, res) {
+  try {
+    const [students] = await pool().query(
+      `SELECT s.student_id AS studentId, s.name, s.email, s.department_id AS departmentId, d.department_code AS departmentCode,
+              s.current_semester_id AS semesterId, sem.semester_name AS semesterName,
+              (SELECT GROUP_CONCAT(DISTINCT sem2.semester_name ORDER BY sem2.semester_number SEPARATOR ', ')
+                 FROM student_enrollments se INNER JOIN semesters sem2 ON sem2.id = se.semester_id
+                 WHERE se.student_id = s.student_id AND se.status = 'Active') AS enrolledIn
+       FROM students s
+       LEFT JOIN departments d ON d.id = s.department_id
+       LEFT JOIN semesters sem ON sem.id = s.current_semester_id
+       WHERE s.registration_status = 'approved' AND s.status = 'Active'
+       ORDER BY d.department_code, s.name`
+    );
+    const [semesters] = await pool().query(
+      `SELECT id, department_id AS departmentId, semester_number AS number, semester_name AS name
+       FROM semesters WHERE status = 'Active' ORDER BY department_id, semester_number`
+    );
+    return res.json({ students, semesters });
+  } catch (err) {
+    return fail(res, err, "Could not load the students' semesters");
+  }
+}
+
+// Body: { studentIds: [...], semesterId: number | null }. null returns the students to automatic.
+async function setStudentSemesters(req, res) {
+  const body = req.body || {};
+  const ids = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map((id) => String(id).trim()).filter(Boolean))] : [];
+  const semesterId = body.semesterId === null || body.semesterId === "" || body.semesterId === undefined ? null : Number(body.semesterId);
+  if (!ids.length || ids.length > 1000) return res.status(400).json({ error: "Choose between 1 and 1000 students" });
+  if (semesterId !== null && (!Number.isInteger(semesterId) || semesterId < 1)) return res.status(400).json({ error: "Choose a valid semester" });
+  try {
+    const [students] = await pool().query(
+      `SELECT student_id, name, department_id, current_semester_id FROM students WHERE student_id IN (${ids.map(() => "?").join(",")})`,
+      ids
+    );
+    if (students.length !== ids.length) return res.status(404).json({ error: "One or more students were not found" });
+    let semester = null;
+    if (semesterId !== null) {
+      const [[row]] = await pool().query("SELECT id, department_id, semester_name FROM semesters WHERE id = ? AND status = 'Active'", [semesterId]);
+      if (!row) return res.status(404).json({ error: "Semester not found or not active" });
+      const other = students.filter((st) => Number(st.department_id) !== Number(row.department_id));
+      if (other.length) return res.status(400).json({ error: `${row.semester_name} belongs to another department than ${other.map((st) => st.student_id).join(", ")}` });
+      semester = row;
+    }
+    await pool().query(
+      `UPDATE students SET current_semester_id = ? WHERE student_id IN (${ids.map(() => "?").join(",")})`,
+      [semesterId, ...ids]
+    );
+    for (const st of students) {
+      writeAuditLog(req, {
+        action: "STUDENT_SEMESTER_SET", entityType: "student", entityId: st.student_id,
+        oldValues: { semesterId: st.current_semester_id }, newValues: { semesterId },
+      });
+    }
+    if (semester) {
+      await pool().query(
+        `INSERT INTO notifications (user_id, title, message, notification_type)
+         SELECT u.id, ?, ?, 'Registration' FROM users u
+         WHERE u.role = 'student' AND u.status = 'active' AND u.student_id IN (${ids.map(() => "?").join(",")})`,
+        [`Your semester is now ${semester.semester_name}`, `The administration set your current semester to ${semester.semester_name}. Course registration shows this semester's courses.`, ...ids]
+      ).catch((err) => console.error("Semester notification error:", err.message));
+    }
+    const count = students.length;
+    return res.json({
+      message: semester
+        ? `${count} student${count === 1 ? "" : "s"} set to ${semester.semester_name}`
+        : `${count} student${count === 1 ? "" : "s"} returned to automatic (by results)`,
+    });
+  } catch (err) {
+    return fail(res, err, "Could not set the semester");
   }
 }
 
@@ -266,4 +343,6 @@ module.exports = {
   removePrerequisite,
   learningOverview,
   myRegistrationRules,
+  listStudentSemesters,
+  setStudentSemesters,
 };

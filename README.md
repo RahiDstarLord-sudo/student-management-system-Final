@@ -115,7 +115,7 @@ Both portals now share one frame (`src/portal/`): a sidebar grouped by area (col
 a drawer on phones), a top bar with breadcrumbs, a light/dark switch, a notification bell and a
 profile menu. The open page is kept in the address (`#/assignments`), so reload and Back keep it.
 
-New modules (migrations `035` to `037`, run `npm run db:migrate`):
+New modules (migrations `035` to `038`, run `npm run db:migrate`):
 
 | Module | Teacher | Student |
 |---|---|---|
@@ -147,6 +147,11 @@ hidden until every course of the earlier one is passed (a registration already i
 kept). On approval the student is placed in the first section of the semester with a free seat;
 when all are full the next section (B, C …) opens with `registration.section_capacity` seats
 (default 40) and the administrators are notified to assign its teachers and timetable.
+
+Student semesters (migration `038_student_current_semester.sql`): under **Student Semesters** the
+administrator sets a student's current semester (one by one or for several students of a
+department at once). The student then sees and registers for that semester only. "Automatic"
+returns the student to the rule above (by results).
 
 Forgotten password: `node scripts/resetPassword.js <teacher ID | student ID | email>` sets a
 temporary password; the user picks a new one at the next sign-in.

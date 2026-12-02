@@ -292,3 +292,113 @@ export function HelpCenterPage() {
     </>
   );
 }
+
+/* =========================== Student semesters =========================== */
+
+export function StudentSemestersPage() {
+  const { data, loading, error, reload } = useApi("/admin/student-semesters");
+  const [dept, setDept] = useState("");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(new Set());
+  const [bulkSemester, setBulkSemester] = useState("");
+  const [busy, setBusy] = useState(false);
+  const notify = useToast();
+  const students = data?.students || [];
+  const semesters = data?.semesters || [];
+  const depts = [...new Map(students.filter((s) => s.departmentId).map((s) => [s.departmentId, s.departmentCode])).entries()];
+  const shown = students.filter((s) => (!dept || String(s.departmentId) === dept) && (!query || `${s.studentId} ${s.name} ${s.email}`.toLowerCase().includes(query.toLowerCase())));
+  const semestersOf = (departmentId) => semesters.filter((sem) => Number(sem.departmentId) === Number(departmentId));
+  const pickedRows = students.filter((s) => picked.has(s.studentId));
+  const pickedDepts = new Set(pickedRows.map((s) => s.departmentId));
+  const bulkOptions = pickedDepts.size === 1 ? semestersOf([...pickedDepts][0]) : [];
+
+  async function apply(studentIds, semesterId) {
+    setBusy(true);
+    try {
+      const result = await apiCall("/admin/student-semesters", { method: "PUT", body: { studentIds, semesterId: semesterId === "" ? null : Number(semesterId) } });
+      notify(result.message);
+      setPicked(new Set());
+      setBulkSemester("");
+      reload();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function togglePick(id) {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setPicked(next);
+  }
+  const allShownPicked = shown.length > 0 && shown.every((s) => picked.has(s.studentId));
+
+  return (
+    <>
+      <PageHeader icon="calendar" title="Student semesters" subtitle="Choose each student's current semester. The student sees and registers for that semester only." />
+      <Alert tone="info" icon="info">
+        <strong>Automatic</strong> means the semester follows the student's results: the first semester whose courses are not all passed.
+        Choosing a semester overrides that until you set the student back to Automatic.
+      </Alert>
+      <ErrorNote onRetry={reload}>{error}</ErrorNote>
+      <div className="ps-stats">
+        <StatCard loading={loading} icon="users" tone="blue" label="Active students" value={students.length} />
+        <StatCard loading={loading} icon="calendar" tone="leaf" label="Semester set by admin" value={students.filter((s) => s.semesterId).length} />
+        <StatCard loading={loading} icon="refresh" tone="gold" label="Automatic" value={students.filter((s) => !s.semesterId).length} />
+      </div>
+
+      {picked.size > 0 && (
+        <Card className="ps-mt" title={`${picked.size} student${picked.size === 1 ? "" : "s"} selected`} icon="checkCircle">
+          {pickedDepts.size > 1 ? (
+            <Alert tone="warn">The selected students are in different departments. Select students of one department to set a semester together.</Alert>
+          ) : (
+            <div className="ps-row">
+              <select className="ps-select" value={bulkSemester} onChange={(e) => setBulkSemester(e.target.value)} aria-label="Semester for the selected students">
+                <option value="">Automatic (by results)</option>
+                {bulkOptions.map((sem) => <option key={sem.id} value={sem.id}>{sem.name}</option>)}
+              </select>
+              <button type="button" className="ps-btn" disabled={busy} onClick={() => apply([...picked], bulkSemester)}>{busy ? "Saving…" : "Apply to selected"}</button>
+              <button type="button" className="ps-btn is-ghost" onClick={() => setPicked(new Set())}>Clear selection</button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      <Card className="ps-mt" pad={false} title="Students" icon="users"
+        action={<div className="ps-row"><SearchInput value={query} onChange={setQuery} placeholder="Search ID, name or email" /><select className="ps-select" value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department"><option value="">All departments</option>{depts.map(([id, code]) => <option key={id} value={id}>{code}</option>)}</select></div>}>
+        {loading ? <div style={{ padding: 20 }}><Skeleton rows={6} /></div> : shown.length ? (
+          <div className="ps-table-wrap">
+            <table className="ps-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 44 }}><input type="checkbox" className="ps-checkbox" aria-label="Select all shown students" checked={allShownPicked} onChange={() => setPicked(allShownPicked ? new Set() : new Set(shown.map((s) => s.studentId)))} /></th>
+                  <th>Student</th><th>Department</th><th>Enrolled in</th><th>Current semester</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((s) => (
+                  <tr key={s.studentId}>
+                    <td><input type="checkbox" className="ps-checkbox" aria-label={`Select ${s.name}`} checked={picked.has(s.studentId)} onChange={() => togglePick(s.studentId)} /></td>
+                    <td><strong>{s.name}</strong><br /><small style={{ color: "var(--ps-muted)" }}>{s.studentId}</small></td>
+                    <td>{s.departmentCode || "—"}</td>
+                    <td>{s.enrolledIn || "—"}</td>
+                    <td>
+                      <div className="ps-row" style={{ flexWrap: "nowrap" }}>
+                        <select className="ps-select" value={s.semesterId || ""} disabled={busy || !s.departmentId} onChange={(e) => apply([s.studentId], e.target.value)} aria-label={`Current semester of ${s.name}`}>
+                          <option value="">Automatic (by results)</option>
+                          {semestersOf(s.departmentId).map((sem) => <option key={sem.id} value={sem.id}>{sem.name}</option>)}
+                        </select>
+                        {s.semesterId ? <Badge tone="good">Set</Badge> : <Badge>Auto</Badge>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState icon="users" title="No students found" />}
+      </Card>
+    </>
+  );
+}

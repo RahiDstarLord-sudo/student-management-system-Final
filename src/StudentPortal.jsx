@@ -531,16 +531,22 @@ function CourseSelectionTab() {
         actions={
           <select className="ps-select" aria-label="Semester" value={semesterId} onChange={(e) => changeSemester(e.target.value)}>
             {data.semesters.map((item) => (
-              <option key={item.id} value={item.id} disabled={item.locked && !item.complete}>
+              <option key={item.id} value={item.id} disabled={item.locked && (!item.complete || data.assignedByAdmin)}>
                 {item.semester_name || `Semester ${item.semester_number}`}
-                {item.complete ? " — completed" : item.locked ? " — locked" : Number(item.id) === Number(data.currentSemesterId) ? " — current" : ""}
+                {Number(item.id) === Number(data.currentSemesterId) ? " — current" : item.complete ? " — completed" : item.locked ? " — locked" : ""}
               </option>
             ))}
           </select>
         }
       />
 
-      {(rules.progress || []).length > 0 && (
+      {rules.assignedByAdmin && (
+        <Alert tone="info" icon="calendar">
+          <strong>Your semester was set by the administration.</strong> You can register for {(rules.progress || []).find((item) => Number(item.id) === Number(rules.currentSemesterId))?.name || "this semester"} only. Contact the registrar if this is wrong.
+        </Alert>
+      )}
+
+      {!rules.assignedByAdmin && (rules.progress || []).length > 0 && (
         <div className="ps-row" style={{ marginBottom: 16 }}>
           {rules.progress.map((item) => (
             <Badge key={item.id} tone={item.complete ? "good" : Number(item.id) === Number(rules.currentSemesterId) ? "info" : "neutral"} dot>

@@ -191,3 +191,21 @@ test("sections fill in order and the next code is opened when all are full", () 
   assert.equal(reg.nextSectionCode([]), "A");
   assert.equal(reg.nextSectionCode(["A-TEST"]), "A");
 });
+
+test("a semester set by the administrator is the only one open", () => {
+  const reg = require("../src/utils/registrationRules");
+  const base = reg.semesterAccess({
+    semesters: [{ id: 1, semester_number: 1 }, { id: 2, semester_number: 2 }, { id: 3, semester_number: 3 }],
+    courses: [{ semester_id: 1, course_code: "A101" }],
+    passed: new Set(),
+    activeSemesterIds: [2],
+  });
+  assert.deepEqual(base.allowedSemesterIds, [1, 2]);
+  const set = reg.applyAssignedSemester(base, 3);
+  assert.equal(set.assignedByAdmin, true);
+  assert.equal(set.currentSemesterId, 3);
+  assert.deepEqual(set.allowedSemesterIds, [3]);
+  // Not set, or a semester outside the department: automatic.
+  assert.equal(reg.applyAssignedSemester(base, null).assignedByAdmin, false);
+  assert.deepEqual(reg.applyAssignedSemester(base, 99).allowedSemesterIds, [1, 2]);
+});

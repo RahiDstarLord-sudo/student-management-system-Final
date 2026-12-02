@@ -116,6 +116,8 @@ function semesterAccess({ semesters = [], courses = [], passed = new Set(), acti
 }
 
 async function loadSemesterAccess(conn, { studentId, departmentId, academicYearId }) {
+  const [assignedRows] = await conn.query("SELECT current_semester_id FROM students WHERE student_id = ? LIMIT 1", [studentId]);
+  const assignedId = Array.isArray(assignedRows) && assignedRows.length ? Number(assignedRows[0].current_semester_id) || null : null;
   const [semesters] = await conn.query(
     `SELECT id, semester_number, semester_name FROM semesters
      WHERE department_id = ? AND status = 'Active' ORDER BY semester_number`,
@@ -139,7 +141,14 @@ async function loadSemesterAccess(conn, { studentId, departmentId, academicYearI
   const passed = list.length ? await passedCourseCodes(conn, studentId) : new Set();
   const active = [...(Array.isArray(selected) ? selected : []), ...(Array.isArray(requests) ? requests : [])]
     .map((row) => Number(row.semester_id)).filter(Boolean);
-  return semesterAccess({ semesters: Array.isArray(semesters) ? semesters : [], courses: list, passed, activeSemesterIds: active });
+  const access = semesterAccess({ semesters: Array.isArray(semesters) ? semesters : [], courses: list, passed, activeSemesterIds: active });
+  return applyAssignedSemester(access, assignedId);
+}
+
+// The administrator's choice wins: only the assigned semester is open.
+function applyAssignedSemester(access, assignedId) {
+  if (!assignedId || !access.progress.some((item) => item.id === Number(assignedId))) return { ...access, assignedByAdmin: false };
+  return { ...access, currentSemesterId: Number(assignedId), allowedSemesterIds: [Number(assignedId)], assignedByAdmin: true };
 }
 
 /* ---------- Sections: fill one, then open the next ---------- */
@@ -232,6 +241,7 @@ module.exports = {
   passedCourseCodes,
   checkRegistration,
   semesterAccess,
+  applyAssignedSemester,
   loadSemesterAccess,
   sectionCapacity,
   nextSectionCode,
